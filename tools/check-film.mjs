@@ -1,0 +1,26 @@
+import {shots} from './shots.mjs'
+import {execFileSync,spawnSync} from 'node:child_process'
+import assert from 'node:assert/strict'
+const file='dist/Banff.mp4'
+const probe=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-of','json',file]))
+const video=probe.streams.find(s=>s.codec_type==='video')
+const audio=probe.streams.find(s=>s.codec_type==='audio')
+const duration=shots.length*Number(process.env.SECONDS_EACH||4)
+assert.equal(video.codec_name,'h264')
+assert.equal(video.r_frame_rate,'24/1')
+assert.equal(+video.nb_frames,24*duration)
+assert.equal(video.width,Number(process.env.WIDTH||1280))
+assert.equal(video.height,video.width*9/16)
+assert.equal(audio.codec_name,'aac')
+assert.equal(audio.channels,2)
+assert(Math.abs(+audio.duration-duration)<.05)
+assert(Math.abs(+video.duration-duration)<.05)
+const frames=execFileSync('ffmpeg',['-v','error','-i',file,'-an','-f','framemd5','-'],{encoding:'utf8'})
+const unique=new Set(frames.split('\n').filter(line=>line.startsWith('0,')).map(line=>line.split(',').at(-1).trim()))
+assert.equal(unique.size,24*duration)
+const measure=spawnSync('ffmpeg',['-hide_banner','-nostats','-i',file,'-vn','-af','volumedetect','-f','null','-'],{encoding:'utf8'})
+assert.equal(measure.status,0)
+const mean=Number(measure.stderr.match(/mean_volume: ([-.\d]+) dB/)?.[1])
+const peak=Number(measure.stderr.match(/max_volume: ([-.\d]+) dB/)?.[1])
+assert(mean>-55&&mean<-19&&peak<0)
+console.log({width:video.width,height:video.height,fps:24,duration,distinctFrames:unique.size,channels:audio.channels,meanDB:mean,peakDB:peak})

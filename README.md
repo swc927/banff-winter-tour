@@ -1,0 +1,114 @@
+# Banff · Winter in the Rockies
+
+This offline Three.js viewer follows two routes through an imagined Canadian winter. Fly back over Two Jack Lake or ride beside a red freight train in the Bow Valley. From either route, choose one of three farm visits or fly freely across the landscape. Walk between rows of 12 crops across 103 fields, visit six farms and watch 46 animals.
+
+[Download the field tour](https://github.com/swc927/banff-winter-tour/releases/download/v1.6.0/Banff-Fields.html) · [Download the lake tour](https://github.com/swc927/banff-winter-tour/releases/download/v1.6.0/Banff-Winter.html)
+
+Each download contains both valleys. Open one file locally in Chrome. To see the new plant details in version 1.6, start with the field tour and choose **Walk rows** → **Close-up**.
+
+![A sunflower seen from the aisle, surrounded by other flower heads with the Rockies behind them](docs/sunflower.jpg)
+
+*An in-engine view from the sunflower field. See the [terrain, imagery and software credits](REFERENCES.md).*
+
+## Run locally
+
+Open `Banff-Fields.html` for the farmland or `Banff-Winter.html` for the lake in a current browser with WebGL 2, graphics acceleration and gzip decompression support. Chrome is the tested browser. To create the same viewer from this repository, install a current Node.js LTS version, then run these commands from the project directory.
+
+```sh
+npm ci
+npm run build
+```
+
+Open `dist/Banff-Fields.html` or `dist/Banff.html`. Each file contains both valleys and all controls. The viewer unpacks prepared models and starts the graphics work while background tasks build the terrain and place the trees. The first frame can still take time on a busy computer. A still of the destination and a progress message stay visible during setup. Once the first scene is visible, the viewer starts preparing the other valley. Subsequent switches reuse each scene. Move the pointer or tap to reveal the controls.
+
+## Explore the fields
+
+1. Open the fields edition or choose **Lake** or **Train**, then **Fields**. The camera circles the fields in 104 seconds. Look for tree-lined lanes, tractors, windmills and produce sheds.
+2. Choose **Walk rows** for the sunflowers, or pick a crop from the menu to start in its aisle. Both valleys have kale, Savoy cabbage, red cabbage, lettuce, carrots, leeks, beetroot, rainbow chard, pumpkins, sunflowers, wheat and lavender.
+3. Choose **Walk along** to follow the aisle. **Stop** pauses the walk. Use **First person** and drag to inspect the plants, or move with WASD or the joystick. Choose **Flyover** to rise above the fields again.
+4. While walking, choose **Close-up** or press **C**. Drag to turn around the plant and scroll to zoom. Look for the spiral of tiny florets on a sunflower, the folds in a cabbage leaf and the curled tendrils around a pumpkin. Use the arrows to compare other crops. **Back** or **Escape** returns to the aisle.
+
+| Route | Fields | Planted area | Rows |
+| --- | ---: | ---: | ---: |
+| Lake | 43 | 24.79 ha | 3,371 |
+| Train | 60 | 35.26 ha | 4,681 |
+| Total | 103 | 60.06 ha | 8,052 |
+
+The areas measure the flat map footprint of the planted beds, excluding access lanes. Totals use unrounded square metres. This imagined harvest mixes mature crops with early snow in the mountains. Crops and tractors are scenery. You can walk between the plants, but you cannot harvest them or drive the tractors.
+
+## Visit the farmyards
+
+Choose **Farm** and select a stop along the top. Press **Close-up** and use the arrows to follow people and animals. Press it again to return to the wider view. The two main farm tours last 48 seconds each. The four other tours last 32 seconds each. Press **R** to restart the current view.
+
+| Route | Farmyard | First neighbour | Second neighbour |
+| --- | --- | --- | --- |
+| Lake | Lakeside Farm | Spruce Dairy with five goats | Pine Hollow with five hens, a rooster and three geese |
+| Train | Valley Farm | Cedar Ridge with three adult pigs and three piglets | Frost Orchard with apple trees and six rabbits |
+
+Each main yard has two farmers, a horse, two cattle, four sheep and a border collie. Two more horses are in the barn. For the farmers’ expressions, try Train, Farm, then Close-up. For the rabbits, try Train, Farm, Orchard, then Close-up. Press H to clear the screen while watching.
+
+## Go inside
+
+1. Choose **Lake** or **Train**, then **Farm**. **Walk** puts you in the yard. You can also walk through the neighbouring livestock pens.
+2. At the main farm, choose **Barn**, **House** or **Greenhouse** to start on the path to its door. Press **Go inside** for a guided walk or hold **W** to walk yourself. The open entrances lead to horse stalls, a furnished kitchen and a greenhouse aisle.
+3. Press **V** to look through the visitor’s eyes. Drag to look left and right. Inside the greenhouse, look down at the plant labels. Tomatoes and peppers grow at the far end. Outside, look for kale under the frost.
+4. Choose **Walk out** or walk back yourself. **End walk** returns to the guided farm tour.
+
+Each kitchen garden has 106 plants. The two valleys together have 212 plants in the growing beds, plus berry shrubs, evergreen borders and dry winter grasses. The small cottages and the outbuildings at the four neighbouring farms are exterior views only.
+
+## Controls
+
+| Action | Control |
+| --- | --- |
+| Choose Lake or Train | Use the buttons or press 1 or 2 |
+| Enter or leave the field flyover | Fields or 8 |
+| Walk the selected aisle or return to the flyover | Walk rows, Flyover or K |
+| Change crops and start in the new aisle | Crop menu, arrow buttons or [ and ] |
+| Follow the aisle, stop or return | Walk along, Stop, Walk back or Enter |
+| Visit the farm in that valley or return to the route | Farm or 3 |
+| Visit another farm | Select its name at the top or press 4 or 5 |
+| Start or end a walk | Walk or K. Escape also ends a walk |
+| Stand outside the barn, greenhouse or farmhouse | B, 6 or 7 |
+| Start or stop guided walking | Go inside, Walk out or Enter |
+| Walk, sidestep and turn | W and S to move, A and D to sidestep, left and right arrows to turn. Hold Shift for a brisk walk |
+| Change between following the character and first person | V or the camera button above the scene |
+| Toggle the close-up camera | Close-up or C |
+| Previous or next subject | Arrow buttons or [ and ] |
+| Look around and zoom | Drag anywhere on the landscape and scroll |
+| Change the wind | Wind button or G cycles through breeze, gusts and calm |
+| Hear or mute the wind | Speaker button. Sound starts off and pauses with the scene |
+| Toggle falling snow or evening light | Snowflake or sunset button |
+| Pause motion or reset the camera | Space or R |
+| Explore freely or return to the guided camera | F or Explore / Follow |
+| Fly, rise or descend | WASD or arrows, E and Q. Hold Shift for faster travel |
+| Touch navigation | Drag to aim and move with the joystick in Walk or Explore |
+| Hide controls or read credits | H or the information button |
+
+The scene opens in a light snowfall with a breeze. Reduced-motion users start paused. Local wind noise is the only audio. Enabling sound in calm weather also starts a breeze.
+
+The large landforms use real elevation samples. The route, rail equipment, farms, people, livestock and weather are artistic interpretations. Flying is limited to the detailed area and clears the terrain, with no collision detection for individual objects. See [Visual field notes](REFERENCES.md) for sources and [Project handover](PROJECT_HANDOVER.md) for design and verification notes.
+
+## Verify and export
+
+```sh
+node tools/check-motion.mjs
+node tools/check-fields.mjs
+node tools/check-pack.mjs
+node tools/check-garden.mjs
+node tools/check-acreage.mjs
+node tools/check-rows.mjs
+node tools/check-plants.mjs
+node tools/check-specimen.mjs
+node tools/check-visit.mjs
+node tools/check-walk.mjs
+node tools/check-order.mjs
+npm test
+node tools/compare.mjs
+node tools/views.mjs
+WIDTH=1280 node tools/film.mjs
+node tools/check-film.mjs
+```
+
+The motion and geometry checks run in Node. The browser checks and film export use an installed copy of Chrome through Playwright. The timing script logs milliseconds to the first full frame and two subsequent animation frames, then saves a screenshot of each scene. Run `node tools/compare.mjs dist/Banff.html path/to/previous.html 5` for five pairs of fresh visits in one browser. The script alternates which version goes first. It writes screenshots and times under `test-output/timing/`. On an Apple silicon Mac, the test scripts launch native Chrome even if Node runs through Rosetta. This setting only applies to the test process.
+
+The film export needs H.264 WebCodecs in Chrome and FFmpeg on the command line. It renders 36 shots at 24 fps into `dist/Banff.mp4` with a locally synthesised stereo wind track. The default running time is 144 seconds. The browser, video and test outputs are generated locally and excluded from Git. Everything needed for a normal build after `npm ci` is included.

@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#172933">
+<title>Banff · Winter in the Rockies</title>
+<style>
+*{box-sizing:border-box}
+:root{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#fff;font-size:14px;--edge:clamp(20px,3.6vw,68px);color-scheme:dark}
+body{height:100dvh;margin:0;background:#192b36;overflow:hidden;user-select:none}
+canvas{width:100%;height:100%;position:fixed;inset:0;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+#ui{position:fixed;inset:0;pointer-events:none;background:linear-gradient(#0e1b3040,transparent 22%,transparent 65%,#071a294d 87%,#061420a1);transition:opacity .65s}
+header,footer,.actions,.views,.wordmark{display:flex;align-items:center}
+header,footer{justify-content:space-between;position:absolute;left:var(--edge);right:var(--edge)}
+header{top:max(24px,env(safe-area-inset-top))}footer{bottom:max(var(--edge),env(safe-area-inset-bottom));align-items:end}
+button{appearance:none;outline-offset:4px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:transparent;border:none;color:inherit;font:inherit;border-radius:40px;width:41px;height:41px;padding:0;transition:background .2s;pointer-events:auto}
+button:hover{background:#fff2}
+button[aria-pressed=true]{background:#f1f7fa;color:#102534}
+button:focus-visible{outline:2px solid white}
+svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.6;width:19px;height:19px}
+.wordmark{font-size:17px;letter-spacing:.29em;gap:15px;font-weight:570;text-shadow:0 1px 8px #10243670}
+.wordmark svg,#veil svg{width:52px;height:37px;stroke-width:1.25;filter:drop-shadow(0 1px 3px #1c39524d)}
+.glass{background:#10202e88;border-radius:30px;padding:4px;border:1px solid #f2faff42;box-shadow:0 3px 20px #09141d14;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+#place{font:400 clamp(35px,4.8vw,80px)/1 Georgia,serif;letter-spacing:-.047em;margin:0;text-shadow:0 3px 18px #0002}
+#subtitle{font-size:10px;font-weight:610;letter-spacing:.21em;white-space:pre;display:flex;align-items:center;gap:12px;margin:0 0 15px 3px}
+#subtitle:before{content:"";width:28px;height:1px;background:currentColor}
+.views{gap:2px}
+.views button:has(span){width:auto;padding:0 16px;font-size:13px;font-weight:510}
+.rule{background:#edf8ff55;width:1px;height:21px;margin:0 6px}
+.idle #ui,.clean #ui{opacity:0}
+.idle #ui button{pointer-events:none}
+#veil{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 90%,#537180,#182d3a 74%);display:grid;place-content:center;justify-items:center;gap:13px;z-index:5;transition:opacity .65s}
+#veil svg{width:72px;height:45px}#veil span{font:32px Georgia,serif}#veil small{letter-spacing:.23em;text-transform:uppercase;font-size:10px}
+#veil{background:linear-gradient(180deg,#10263900 52%,#071624bb),url('data:image/webp;base64,LAKE_PREVIEW') center/cover;place-content:end start;justify-items:start;padding:var(--edge);gap:10px;text-shadow:0 2px 14px #122a3e55}
+#veil.train{background-image:linear-gradient(180deg,#10263900 52%,#071624bb),url('data:image/webp;base64,RAIL_PREVIEW')}
+#veil:after{content:'';width:172px;height:2px;background:linear-gradient(90deg,#fff3 0%,#fff 50%,#fff3 100%) 0%/200% 100%;animation:shimmer 1.9s infinite linear}
+#veil small{letter-spacing:.17em}
+#veil #status{font-size:clamp(32px,4.3vw,68px);letter-spacing:-.045em}
+@keyframes shimmer{to{background-position:200%}}
+#veil[hidden]{opacity:0;pointer-events:none}
+button[hidden]{display:none}
+dialog{width:min(440px,91vw);padding:29px 31px;border-radius:22px;border:1px solid #fff3;background:#152a38ee;backdrop-filter:blur(19px);color:white;line-height:1.5;user-select:text}
+dialog::backdrop{background:#0c223359}
+dialog h2{font:30px Georgia,serif;letter-spacing:-.02em;margin:0 0 16px}
+dialog button{position:absolute;right:14px;top:17px}
+dl{display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:24px}dd{margin:0;color:#d9edf9}
+dialog p,dialog small{color:#c0d0dc}dialog small{font-size:12px;line-height:1.52;display:block}
+a{color:inherit}
+#stick{display:none;position:absolute;bottom:125px;left:24px;touch-action:none;pointer-events:auto;width:102px;height:102px;border-radius:55px;border:1px solid #fffb;background:#09203344;align-items:center;justify-content:center}
+#stick i{display:block;width:39px;height:39px;background:#fffd;border-radius:50%}
+@media(pointer:coarse){.explore #stick{display:flex}.explore footer section{display:none}}
+@media(max-width:830px){
+ footer{flex-direction:column;align-items:flex-start;gap:22px}
+ .views{align-self:center}.views button:has(span){padding:0 11px}
+ .wordmark{font-size:15px;gap:9px}.wordmark svg{width:42px}
+ #subtitle{font-size:9px;margin-bottom:9px}#place{font-size:42px}
+}
+@media(max-width:490px){
+ :root{--edge:15px}header{top:18px}button{width:36px;height:38px}
+ .views button:has(span){padding:0 9px;gap:6px;font-size:12px}
+ .views{gap:0}.rule{margin:0 3px}#fly svg{display:none}
+ .wordmark{letter-spacing:.2em}.wordmark svg{width:36px}
+}
+@media(max-width:365px){#restart{display:none}.views button:has(span){padding:0 7px}.wordmark svg{display:none}}
+@media(max-height:500px){:root{--edge:13px}header{top:10px}footer{flex-direction:row;align-items:end}#place{font-size:28px}#subtitle{font-size:8px}#stick{bottom:80px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+#notice{position:absolute;right:var(--edge);top:90px;background:#0b2335cd;padding:9px 15px;font-size:13px;border-radius:20px}
+#wind[data-level="2"]{background:#bceafe;color:#0a2839}
+#audio[aria-pressed=true] .muted,#audio:not([aria-pressed=true]) .heard{display:none}
+@media(max-width:990px){#place{font-size:36px}.views button:has(span){padding:0 10px}}
+@media(max-width:560px){#restart{display:none}.views button:has(span){padding:0 10px}.views button:has(span) svg{display:none}.views{gap:1px}.actions button{width:33px}.wordmark svg{width:33px}}
+@media(max-width:379px){.wordmark svg{display:none}.views button:has(span){padding:0 6px}.wordmark{font-size:12px}.actions button{width:31px}#place{font-size:30px}}
+@media(max-height:520px) and (max-width:890px){#subtitle{display:none}#place{font-size:23px}.views button:has(span) svg{display:none}.views button:has(span){padding:0 8px}#restart{display:none}}
+
+#stops{position:absolute;left:50%;transform:translateX(-50%);top:max(24px,env(safe-area-inset-top));display:grid;justify-items:center;gap:8px;pointer-events:auto}
+#stops[hidden],#stops #portraits[hidden]{display:none}
+#stops .glass{display:flex;align-items:center;gap:2px}
+#stops button{width:auto;white-space:nowrap;padding:0 14px;height:39px;font-weight:550;font-size:13px}
+#stops svg{width:17px;height:17px}
+#subject{min-width:123px;text-align:center;font-size:13px}
+#portraits button{width:41px;padding:0;height:33px}
+#portraits button:hover{background:#ffffff2b}
+@media(max-width:1120px){#stops{top:82px}}
+@media(max-width:490px),(max-height:540px){
+  #stops{top:68px;gap:5px}
+  #stops button{height:33px;font-size:12px;padding:0 10px}
+  #stops .rule,#stops #closeup svg{display:none}
+  #portraits button{width:34px;height:29px}
+  #subject{font-size:12px}
+}
+@media(max-width:365px){#stops button{font-size:11px;padding:0 7px}}
+@media(max-height:540px){#stops{top:10px;left:16px;transform:none;justify-items:start}body.farming .wordmark{visibility:hidden}}
+@media(max-height:540px) and (max-width:640px){#stops{top:58px}footer section{display:none}}
+#stops div[hidden]{display:none}
+#stops #ramble button,#stops #journey button{height:32px;font-size:12px;padding-inline:13px}
+#stops #enter{color:#fff0ce;background:#8c4d28ce}
+.walking #place{font-size:clamp(22px,3.1vw,49px)}
+.walking #stops{gap:5px}
+.walking #subtitle{display:none}
+@media(min-width:1130px){
+  .walking #stops{grid-template-columns:auto auto;gap:7px}
+  .walking #stops>.glass:first-child{grid-column:1/3}
+}
+@media(max-width:1129px) and (min-width:830px) and (min-height:541px){
+  .walking #stops{top:26px}.walking .wordmark{visibility:hidden}
+}
+@media(pointer:coarse){.walking #stick{display:flex}.walking footer section{display:none}}
+@media(max-height:540px){
+  .walking #stops{top:9px;left:10px}
+  .walking #stops>.glass:first-child{display:none}
+  .walking #stops #journey button,.walking #stops #ramble button{height:28px;padding-inline:9px}
+  .walking #stick{width:86px;height:86px;bottom:72px}
+}
+@media(max-width:539px) and (max-height:540px){.walking #stops{top:56px}}
+@media(max-width:380px){.walking #stops{top:66px}.walking #place{font-size:24px}}
+@media(max-width:540px){
+ #stops #ramble button{font-size:11px;padding-inline:8px}
+}
+@media(max-width:340px){#stops #ramble button{padding-inline:6px}}
+
+#fieldNav{position:absolute;top:24px;left:50%;transform:translateX(-50%);display:grid;justify-items:center;gap:6px;pointer-events:auto}
+#fieldNav .glass{display:flex;align-items:center;gap:2px}
+#fieldNav [hidden],#fieldNav[hidden]{display:none}
+#fieldNav button{width:auto;white-space:nowrap;padding:0 14px;font-weight:550;height:37px;font-size:13px}
+#fieldNav select{font:inherit;font-weight:570;background:#22342d;color:white;cursor:pointer;border:1px solid #ffffff36;padding:7px 10px;border-radius:18px;max-width:165px}
+body[data-specimen=true] #stick{display:none}
+#fieldNav #inspect[aria-pressed=true]{background:#dcf3d4;color:#213125}
+#fieldNav #rowWalk,#fieldNav #rowGo{background:#faf4dc;color:#2a331f}
+#fieldNav #rowPrev,#fieldNav #rowNext{padding:0 6px}
+#fields svg{width:21px}
+body.fields #place{font-size:clamp(30px,4vw,56px)}
+@media(max-width:1160px){#fieldNav{top:82px}.views button:has(span){padding:0 11px}}
+@media(min-width:831px) and (max-width:1080px){.views button:has(span) svg{display:none}#place{font-size:31px}body.fields #place{font-size:31px}}
+@media(max-width:540px){
+ #fieldNav{top:68px}
+ #fieldNav button{height:33px;font-size:12px;padding:0 9px}
+ #fieldNav select{font-size:12px;padding:6px 5px;max-width:131px}
+ #fieldNav .glass{width:max-content}
+ #fieldNav #rowPrev,#fieldNav #rowNext{padding:0 4px}
+ .views button:has(span){padding:0 8px}
+ body.fields #place{font-size:34px}
+ body.fields #subtitle{letter-spacing:.12em}
+}
+@media(max-width:390px){.views button:has(span){padding:0 6px}.views{gap:0}.views .rule{margin:0 2px}}
+@media(max-width:344px){.views button:has(span){padding:0 5px;font-size:11px}.views button{width:31px}}
+@media(max-height:540px) and (min-width:641px){
+ #fieldNav{top:10px;left:15px;transform:none;justify-items:start}
+ .fields .wordmark{visibility:hidden}
+ body.fields #place{font-size:24px}
+}
+</style>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
+<symbol id="peaks" viewBox="0 0 52 34"><path d="M1 28 15 10l4 5L28 2l9 12 3-4 11 18M8 28 18 16m-5 12L28 2l1 13 4 5 3-4 9 12M19 28h20M30 24l-4-5-3 4"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path stroke-width="3.4" d="M8 5v14m8-14v14"/></symbol>
+<symbol id="resume" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l13-8z"/></symbol>
+</defs></svg>
+<canvas aria-label="Interactive 3D scene of the Canadian Rockies"></canvas>
+<div id="ui">
+<header>
+<div class="wordmark"><svg><use href="#peaks"/></svg>BANFF</div>
+<div class="actions glass">
+<button id="wind" title="Wind · Breeze" aria-label="Wind · Breeze"><svg viewBox="0 0 24 24"><path d="M2 8h10a3 3 0 1 0-3-3M1 12h18a3 3 0 1 0-3-3M4 16h9a3 3 0 1 1-3 3"/></svg></button>
+<button id="snow" title="Snowfall" aria-label="Snowfall"><svg viewBox="0 0 24 24"><path d="M12 2v20M3.34 7l17.32 10M3.34 17 20.66 7M9.5 4 12 6.5 14.5 4M9.5 20l2.5-2.5 2.5 2.5M4 10l3-1L6 5M18 19l-1-4 3-1M4 14l3 1-1 4M18 5l-1 4 3 1"/></svg></button>
+<button id="light" title="Evening light" aria-label="Evening light"><svg viewBox="0 0 24 24"><path d="M2 17h20M5 21h14M6 14a6 6 0 0 1 12 0M12 2v3M3.5 6 6 8M18 8l2.5-2M1 13h2M21 13h2"/></svg></button>
+<button id="audio" title="Hear the wind" aria-label="Hear the wind"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="muted" d="m16 10 5 5m0-5-5 5"/><path class="heard" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg></button>
+<button id="help" title="Controls and credits" aria-label="Controls and credits"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.6" stroke-width="2.2"/></svg></button>
+<button id="full" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/></svg></button>
+</div>
+</header>
+<nav id="stops" aria-label="Farm visits" hidden>
+<div class="glass">
+<button id="site0" title="Return to the main farm">Farmyard</button>
+<button id="site1" title="First neighbouring farm (4)"></button>
+<button id="site2" title="Second neighbouring farm (5)"></button>
+<div class="rule"></div>
+<button id="closeup" title="Close-up camera (C)"><svg viewBox="0 0 24 24"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5M8 21H3v-5"/><circle cx="12" cy="12" r="4"/></svg>Close-up</button>
+</div>
+<div class="glass" id="portraits" hidden>
+<button id="prev" title="Previous subject" aria-label="Previous subject"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+<span id="subject" aria-live="polite"></span>
+<button id="next" title="Next subject" aria-label="Next subject"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+</div>
+<div class="glass" id="ramble" hidden>
+<button id="walk" title="Control a visitor (K)">Walk</button>
+<button id="barn" title="Walk to the barn (B)">Barn</button>
+<button id="house" title="Visit the farmhouse (7)">House</button>
+<button id="garden" title="Visit the vegetable garden (6)">Greenhouse</button>
+</div>
+<div class="glass" id="journey" hidden>
+<button id="enter" title="Walk through the entrance (Enter)">Go inside</button>
+<button id="eye" title="Switch perspective (V)">First person</button>
+</div>
+</nav>
+<nav id="fieldNav" aria-label="Agricultural fields" hidden>
+<div class="glass">
+<button id="rowPrev" aria-label="Previous crop"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+<select id="crop" aria-label="Choose a crop"></select>
+<button id="rowNext" aria-label="Next crop"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+<button id="rowWalk">Walk rows</button>
+</div>
+<div class="glass" id="trail" hidden>
+<button id="rowGo">Walk along</button><button id="rowEye">First person</button><button id="inspect" title="Inspect this crop (C)">Close-up</button>
+</div>
+</nav>
+<footer>
+<section><div id="subtitle"></div><h1 id="place"></h1></section>
+<div class="views glass">
+<button id="lake" title="Lake flyover (1)"><svg viewBox="0 0 24 24"><path d="M2 15l7-11 5 8 3-5 5 8M3 18c4-3 5 3 9 0s5 3 9 0M5 21h14"/></svg><span>Lake</span></button>
+<button id="rail" title="Winter train (2)"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="16" rx="4"/><path d="M5 11h14M12 2v9M8 18l-3 4m11-4 3 4M7 21h10M9 14h.5m5 0h.5" /></svg><span>Train</span></button>
+<button id="fields" title="Fly over the fields (8)"><svg viewBox="0 0 24 24"><path d="M12 22V6M12 17C6 17 4 14 4 10c5 0 8 2 8 7ZM12 13c6 0 8-4 8-8-5 0-8 3-8 8ZM12 8C9 8 7 6 7 2c4 0 5 2 5 6Z"/></svg><span>Fields</span></button>
+<button id="farm" title="Visit the farm (3)"><svg viewBox="0 0 24 24"><path d="m2 12 3-6 7-4 7 4 3 6M4 10v11h16V10M8 21v-8h8v8m-8-8 8 8m0-8-8 8M10 8h4"/></svg><span>Farm</span></button>
+<div class="rule"></div>
+<button id="play" aria-label="Pause"><svg viewBox="0 0 24 24"><use href="#pause"/></svg></button>
+<button id="restart" title="Reset view (R)" aria-label="Reset view"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 1.8 6M4 5v6h6"/></svg></button>
+<div class="rule"></div>
+<button id="fly" title="Free flight or follow camera (F)"><svg viewBox="0 0 24 24"><path d="M3 11 21 3l-7.8 18-2.4-7.7L3 11Z"/></svg><span>Explore</span></button>
+</div>
+</footer>
+<div id="notice" role="status" hidden></div>
+<div id="stick"><i></i></div>
+</div>
+<dialog aria-labelledby="help-title">
+<form method="dialog"><button aria-label="Close"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button></form>
+<h2 id="help-title">Winter in Banff</h2>
+<p>Choose Lake or Train. Select Fields for the harvest flyover, then choose a crop to walk among the rows. Choose Close-up or press C to inspect a plant. Drag to orbit, scroll to zoom and use the arrows to change crops. Back returns to your walk. Flyover rises above the land. Select Farm to visit the buildings. Pick a farm at the top. Close-up follows one person or animal at a time. Use the chevrons to meet the others. Drag to look around or choose Explore to fly. Choose Walk to control a visitor. Select Barn, House or Greenhouse to stand on the approach. Go inside walks you through the opening. Drag to turn or use the left and right arrow keys. On touchscreens use the joystick.</p>
+<dl><dt>Fields · Walk rows</dt><dd>8 · K</dd><dt>Walk · Barn · Greenhouse · House</dt><dd>K · B · 6 · 7</dd><dt>Change perspective · Go inside</dt><dd>V · Enter</dd><dt>Walk · End walk</dt><dd>WASD · Esc</dd><dt>Lake · Train · Farm</dt><dd>1 · 2 · 3</dd><dt>Neighbouring farms</dt><dd>4 · 5</dd><dt>Close-up · Switch subject</dt><dd>C · [ ]</dd><dt>Calm · Breeze · Gusts</dt><dd>G</dd><dt>Move · Rise · Descend</dt><dd>WASD · E · Q</dd><dt>Fly faster · Zoom</dt><dd>Shift · Scroll</dd><dt>Pause · Reset</dt><dd>Space · R</dd><dt>Free flight · Hide controls</dt><dd>F · H</dd></dl>
+<small>On touchscreens, use the Explore joystick to move in the direction you’re looking. These scenes interpret the <a href="https://www.youtube.com/watch?v=cnDz7zWbpnk&amp;t=84s" target="_blank" rel="noopener">4K World Serenity film</a> and its cover. The farms, train and track are fictional. Snow, trees and light are simulated.</small><br>
+<small>Snow and rock textures from <a href="https://polyhaven.com/" target="_blank" rel="noopener">Poly Haven</a>. Relief from <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen Terrain Tiles</a> and USGS. Contains information licensed under the <a href="https://open.canada.ca/en/open-government-licence-canada" target="_blank" rel="noopener">Open Government Licence – Canada</a>. Shoreline © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL.</small>
+</dialog>
+<div id="veil"><svg><use href="#peaks"/></svg><span id="status">Banff</span><small id="progress" role="status">Loading 3D scene</small></div>
+<!--runtime-->
+</body>
+</html>
