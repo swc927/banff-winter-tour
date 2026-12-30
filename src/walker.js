@@ -4,6 +4,8 @@ import {Group,Color} from 'three'
 import {TAU,sin,cos,sides,pivot,Skin,contact,V} from './sculpt.js'
 import {limb,solve} from './farmers.js'
 import {portrait,textile} from './portrait.js'
+import {chores} from './handwork.js'
+import {individual} from './features.js'
 
 const shell=0x206075,welt=0x14384a,strap=0x513424,brass=0xc9a46b
 const smooth=x=>(x=Math.max(0,Math.min(1,x)),x*x*(3-2*x))
@@ -135,13 +137,13 @@ function visitor(torso){
     const tint=tone===0x6b5843?cuff:y<.192?dark:wool
     color.setXYZ(i,tint.r,tint.g,tint.b)
   }
-  return {head,expression}
+  return {head,expression:individual(head,expression,6)}
 }
 
 // In stance the boot advances backwards in local space by the exact distance
 // travelled. Transfer weight from the heel to the toe before lifting the boot.
 const stride=1.24,stance=.598
-function footprint(leg,cycle,weight){
+function footprint(leg,cycle,weight,root,ground){
   const {foot,shadow,side}=leg
   const h=(cycle+(side===1?0:.5))%1
   const u=Math.max(0,(h-stance)/(1-stance))
@@ -152,13 +154,30 @@ function footprint(leg,cycle,weight){
   const anchor=roll>0?-.108:.196
   const pivotX=anchor*(1-cos(roll))-.09*sin(roll)
   const lift=weight*.083*sin(Math.PI*u)**2
-  let height=0
-  for(const [x,y] of leg.sole)height=Math.max(height,-x*sin(roll)-y*cos(roll))
-  foot.position.set(weight*reach+.042*side*(1-weight)+cos(yaw)*pivotX,
-    height+lift,side*(.131-.031*weight)-sin(yaw)*pivotX)
-  foot.rotation.set(0,yaw,roll,'YXZ')
-  shadow.position.set(foot.position.x,0,foot.position.z)
-  shadow.rotation.y=yaw
+  const dx=weight*reach+.042*side*(1-weight)+cos(yaw)*pivotX
+  const dz=side*(.131-.031*weight)-sin(yaw)*pivotX
+  // First orient the ankle along the slope, then refit the lowest tread
+  // to the triangulated surface. The heel can straddle a change of slope.
+  const a=root.rotation.y+Math.PI/2,c=cos(a),s=sin(a)
+  const x=root.position.x+c*dx+s*dz,z=root.position.z-s*dx+c*dz
+  let pitch=0,bank=0,base=0
+  if(ground){
+    const u=cos(a+yaw),v=sin(a+yaw)
+    base=ground(x,z)-root.position.y
+    pitch=Math.atan2(ground(x+.13*u,z-.13*v)-ground(x-.13*u,z+.13*v),.26)
+    bank=Math.atan2(ground(x-.053*v,z-.053*u)-ground(x+.053*v,z+.053*u),.106)
+  }
+  foot.rotation.set(bank,yaw,roll+pitch,'YXZ')
+  const point=leg.point
+  let height=-Infinity
+  for(const vertex of leg.sole){
+    point.copy(vertex).applyQuaternion(foot.quaternion)
+    const floor=ground?ground(x+c*point.x+s*point.z,z-s*point.x+c*point.z)-root.position.y:0
+    height=Math.max(height,floor-point.y)
+  }
+  foot.position.set(dx,height+lift,dz)
+  shadow.position.set(dx,base,dz)
+  shadow.rotation.set(bank,yaw,pitch,'YXZ')
   shadow.scale.setScalar(1-lift*5.6)
 }
 
@@ -166,15 +185,24 @@ export function makeWalker(){
   const root=new Group(),rig=pivot(root,0,0,0,Math.PI/2)
   root.name='Winter visitor'
   const hip=pivot(rig),torso=pivot(hip)
+  // A joined trouser seat remains under the jacket as the spine inclines.
+  const waist=new Skin()
+  waist.ell(-.004,-.012,0,.124,.107,.179,0x333c4a,-.09,0,24)
+  waist.build(hip).material=textile
   parka(torso)
   const {head,expression}=visitor(torso)
   const packFrame=pack(torso)
+  torso.scale.set(.915,1,.907)
+  head.scale.set(1.078,1.014,1.12)
+  const work=chores(rig)
   const legs=sides.map(side=>{
     const leg=limb(rig,shell,0x333c4a,welt,side)
     const sole=leg.sole=[]
+    leg.point=V()
+    for(const joint of [leg.upper,leg.sleeve,leg.thigh,leg.shin])joint.scale.y=joint.scale.z=.92
     const p=leg.foot.children[0].geometry.attributes.position
     for(let i=0;i<p.count;i++){
-      if(p.getY(i)<-.054)sole.push([p.getX(i),p.getY(i)])
+      if(p.getY(i)<-.054)sole.push(V().fromBufferAttribute(p,i))
       if(p.getY(i)>.02)p.setY(i,.02+.36*(p.getY(i)-.02))
     }
     leg.foot.children[0].geometry.computeVertexNormals()
@@ -190,12 +218,15 @@ export function makeWalker(){
   ao.patch(-.064,0,.472,.31,.27)
   ao.finish()
   const a=V(0,0,0),axis=V(0,0,0),swing=V(0,0,0)
-  function update(time,distance,speed,wind=1){
+  function update(time,distance,speed,wind=1,ground){
+    const action=work.begin(time)
     const cycle=distance/stride,phase=TAU*cycle
     const pace=smooth(Math.abs(speed)/.69)
     const brisk=smooth((Math.abs(speed)-1.23)/1.14)
     const breath=sin(1.54*time)+.149*sin(3.36*time)
     const step=pace*cos(phase-.25),load=pace*sin(phase-.34)
+    const elbow=pace*(cos(phase-.52)+.058*sin(phase*2))
+    const brace=pace*cos(2*phase-1.52)
     const rise=pace*cos(2*phase-.61)
     hip.position.set(.006,.899-.024*rise+.0031*breath,
       .028*load+(1-pace)*(.014+.007*sin(time*.92)))
@@ -204,23 +235,36 @@ export function makeWalker(){
       -.051-.025*pace-.054*brisk-.007*breath)
     head.rotation.set(.017*sin(time*1.18),.092*step+.12*sin(time*.855)+.049*sin(time*2.35),
       .042+.063*brisk+.021*rise+.041*sin(time*1.33))
-    expression(time,wind,.47*sin(time*.91),.35+.12*pace)
+    if(action){
+      // Keep both feet planted as the hips travel back and the shoulders
+      // turn over the working hand. The gaze arrives ahead of the wrist.
+      hip.position.x-=.32*action.sink
+      hip.position.y-=action.sink
+      hip.position.z+=.022*action.reach
+      torso.rotation.z-=action.lean
+      torso.rotation.y+=action.turn
+      torso.rotation.x+=.051*action.reach
+      head.rotation.z+=action.nod
+      head.rotation.y*=1-action.blend
+    }
+    expression(time,wind,.47*sin(time*.91),action?action.scan:.35+.12*pace,action?.reach||0)
     packFrame.rotation.set(.016*load,.012*step,.018*rise)
-    packFrame.position.y=.221+.004*rise
+    packFrame.position.y=.221+.004*brace
     for(const leg of legs){
       const {side:s,foot,palm}=leg
-      footprint(leg,cycle,pace)
+      footprint(leg,cycle,pace,root,ground)
       a.set(0,0,.092*s).applyQuaternion(hip.quaternion).add(hip.position)
       solve(leg.thigh,leg.shin,a,foot.position,.437,.416,axis.set(1,0,.089*s))
-      a.set(.014,.409,.21*s).applyQuaternion(torso.quaternion)
+      a.set(.014,.409,.194*s).applyQuaternion(torso.quaternion)
         .applyQuaternion(hip.quaternion).add(hip.position)
-      const arc=-s*step
+      const arc=-s*elbow
       palm.position.copy(a).add(swing.set(.046+(.211+.036*brisk)*arc+.011*breath,
         -.551+.056*arc*arc+.029*arc+.038*brisk,s*(.078+.013*arc)))
       palm.rotation.z=.21*arc+.088*brisk
+      if(action)work.pose(leg,a)
       solve(leg.upper,leg.sleeve,a,palm.position,.306,.277,axis.set(-1,-.39,.247*s))
     }
   }
   update(0,0,0,1)
-  return {root,update}
+  return {root,update,act:work.act,busy:work.busy}
 }

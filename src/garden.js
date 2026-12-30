@@ -3,7 +3,11 @@
 import * as T from 'three'
 import {randomSource} from './elevation.js'
 import {timberGrain} from './farm.js'
-import {plantCrops} from './crops.js'
+import {Plant,plantCrops} from './crops.js'
+import {plantLibrary} from './field-plants.js'
+import {gardenBeds} from './yard-ids.js'
+import {crops} from './acreage.js'
+import {seeds} from './homestead.js'
 const {sin,cos,atan2,hypot,PI}=Math
 const iron=0x354e4d,wood=0xb67c50,snow=0xeff6ff
 const plane=new T.PlaneGeometry(1,1),cube=new T.BoxGeometry()
@@ -13,18 +17,21 @@ const up=new T.Vector3(0,1,0)
 const crumb=new T.IcosahedronGeometry(1),icicle=new T.ConeGeometry(1,1,7)
 const names=['Tomato','Plum tomato','Red pepper','Gold pepper','Savoy','Red cabbage','Lettuce','Carrot','Basil','Kale']
 const swatches=['#983a24','#a54032','#b04a24','#c48b23','#6a8438','#7e334c','#72914c','#cd7426','#3b6943','#476d60']
+const varieties=['Kale','Savoy','Red cabbage','Lettuce','Carrot','Leek','Beetroot','Chard','Pumpkin','Sunflower','Wheat','Lavender']
+for(const name of [...varieties,'To sow'])if(!names.includes(name))names.push(name)
+const findBed=(x,z)=>gardenBeds[(z>4?6:z>=1.54?4:z>=-.24?2:0)+(x>0?1:0)]
 let ink
 function nurserySigns(group,tags){
   // All printed faces sample a single print sheet, shared by the two valleys.
   if(!ink){
     const canvas=document.createElement('canvas')
-    canvas.width=canvas.height=1024
+    canvas.width=1024;canvas.height=2048
     const c=canvas.getContext('2d')
-    c.fillStyle='#f3e6bf';c.fillRect(0,0,1024,1024)
+    c.fillStyle='#f3e6bf';c.fillRect(0,0,1024,2048)
     c.textAlign='center';c.textBaseline='middle'
     names.forEach((name,i)=>{
       const x=(i%2)*512,y=Math.floor(i/2)*200
-      c.fillStyle=swatches[i];c.fillRect(x+14,y+11,484,18)
+      c.fillStyle=swatches[i]??(name==='To sow'?'#876842':'#506f38');c.fillRect(x+14,y+11,484,18)
       c.fillStyle='#251e14';c.font='bold 86px Arial, sans-serif'
       c.fillText(name,x+256,y+111,451)
       for(const end of [28,484]){
@@ -37,13 +44,17 @@ function nurserySigns(group,tags){
   }
   const pos=[],uv=[],index=[]
   const v=new T.Vector3()
-  for(const {x,y,z,q,name} of tags){
-    const k=names.indexOf(name),base=pos.length/3
+  function print(name,a,b){
+    const k=names.indexOf(name)
     if(k<0)throw Error('Unknown crop on plant label')
+    return [(512*(k%2)+256+a*249)/1024,1-(200*Math.floor(k/2)+100-b*96)/2048]
+  }
+  for(const {x,y,z,q,name} of tags){
+    const base=pos.length/3
     for(const a of [-1,1])for(const b of [-1,1]){
       v.set(.129*a,.049*b,.009).applyQuaternion(q)
       pos.push(x+v.x,y+v.y,z+v.z)
-      uv.push((512*(k%2)+256+a*249)/1024,1-(200*Math.floor(k/2)+100-b*96)/1024)
+      uv.push(...print(name,a,b))
     }
     index.push(base,base+2,base+1,base+2,base+3,base+1)
   }
@@ -55,6 +66,15 @@ function nurserySigns(group,tags){
   cards.name='Kitchen garden · plant labels'
   cards.receiveShadow=true
   group.add(cards)
+  return beds=>{
+    let slot=0
+    for(const {x,z,name} of tags){
+      const bed=beds[findBed(x,z).id]
+      const label=bed===undefined?name:bed?varieties[bed.crop]:'To sow'
+      for(const a of [-1,1])for(const b of [-1,1])g.attributes.uv.setXY(slot++,...print(label,a,b))
+    }
+    g.attributes.uv.needsUpdate=true
+  }
 }
 function snowLip(group,wall,mat){
   // The lower surface follows the glazing. Meltwater rolls the outside
@@ -278,12 +298,100 @@ export function garden(yard,rail,glass){
     pipe([x,.975,-3.568],[x,.987,-3.526],.004,0x88887a)
   }
   finish()
-  let planted=false
-  return ()=>{
-    if(planted)return false
-    nurserySigns(patch,tags)
-    plantCrops(patch,rail)
-    planted=true
+  let update,beds={}
+  function prepare(){
+    if(update)return false
+    const signs=nurserySigns(patch,tags)
+    update=tendGarden(patch,rail,signs)
+    update(beds)
     return true
+  }
+  // Do not force the greenhouse to load during the opening flyover.
+  prepare.sync=data=>{beds=data;update?.(data)}
+  return prepare
+}
+
+// Keep the authored pairs of tomatoes, peppers and mixed cabbage in untouched
+// rows. Compact the original instance lists as beds are picked, preserving
+// exactly the same placement when another saved household is loaded.
+let sprout
+function seedling(){
+  if(!sprout){
+    const p=new Plant(234)
+    p.stick([0,-.01,0],[0,.064,0],.004,0x7d9646,.003)
+    for(let i=0;i<4;i++){
+      p.leaf([0,.056,0],i*PI/2,i%2?.035:.07,.038,.035,0x7da542,.009,.18,.17,10,6)
+    }
+    sprout=p.geometry()
+  }
+  return sprout
+}
+export function tendGarden(patch,rail,signs){
+  plantCrops(patch,rail)
+  const initial=patch.children.filter(n=>n.name.startsWith('Garden · ')).map(mesh=>{
+    const slots=[]
+    for(let i=0;i<mesh.count;i++){
+      const m=new T.Matrix4()
+      mesh.getMatrixAt(i,m)
+      slots.push({m,id:findBed(m.elements[12],m.elements[14]).id})
+    }
+    return {mesh,slots}
+  })
+  const {material,customDepthMaterial}=initial[0].mesh
+  const changed=new Map(),o=new T.Object3D()
+  const wet=new T.MeshStandardMaterial({color:0x281a12,roughness:.39})
+  let last=JSON.stringify(gardenBeds.map(()=>false))
+  return beds=>{
+    const key=JSON.stringify(gardenBeds.map(b=>beds[b.id]===undefined?false:beds[b.id]))
+    if(last===key)return
+    last=key
+    signs(beds)
+    for(const {mesh,slots} of initial){
+      mesh.count=0
+      for(const slot of slots)if(beds[slot.id]===undefined)mesh.setMatrixAt(mesh.count++,slot.m)
+      mesh.visible=mesh.count>0
+      mesh.instanceMatrix.needsUpdate=true
+      mesh.boundingSphere=null
+    }
+    for(const b of gardenBeds){
+      const bed=beds[b.id]
+      let kit=changed.get(b.id)
+      if(!kit&&!bed)continue
+      if(!kit){
+        const soil=new T.Mesh(cube,wet)
+        soil.position.set(b.x,b.y+.003,b.z)
+        soil.scale.set(b.width,.009,b.end-b.start-.014)
+        soil.receiveShadow=true
+        // Inherit the sheltered colour and depth shaders. Instance height
+        // identifies glasshouse plants versus the two boxes in the snow.
+        const row=new T.InstancedMesh(seedling(),material,15)
+        row.name='Sown · '+b.id
+        row.customDepthMaterial=customDepthMaterial
+        row.castShadow=row.receiveShadow=true
+        patch.add(soil,row)
+        changed.set(b.id,kit={soil,row})
+      }
+      const {soil,row}=kit
+      soil.visible=!!bed?.watered
+      row.visible=!!bed
+      if(!bed)continue
+      const [type]=crops[bed.crop],wide=type==='squash'
+      const cols=wide?1:2,rows=Math.round((b.end-b.start)/(wide?1.25:.61))
+      const ratio=bed.growth/seeds[bed.crop].days
+      row.geometry=ratio?plantLibrary(b.side+1)[type].geometry:seedling()
+      row.count=0
+      for(let j=0;j<rows;j++)for(let k=0;k<cols;k++){
+        const x=b.x+(k+.5-cols*.5)*.697
+        const z=b.start+(b.end-b.start)*(j+.5)/rows
+        const a=x*8.9+z*3.8
+        o.position.set(x+.025*sin(a),b.y-.003,z+.027*cos(a))
+        o.rotation.y=type==='sunflower'?.55*sin(a)-b.side*.78:a
+        o.scale.setScalar((ratio?.19+.67*ratio:1)*(.958+.065*sin(7*a))*(wide?.74:1))
+        o.updateMatrix()
+        row.setMatrixAt(row.count++,o.matrix)
+      }
+      row.instanceMatrix.needsUpdate=true
+      row.boundingSphere=null
+    }
   }
 }

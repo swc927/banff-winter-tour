@@ -169,6 +169,7 @@ export function farmLight(scene,yard,rail,u){
       winterPlants(h.detail.parent,h.site.id,u)
       h.planted=true
     }
+    world.lamps.reaction?.(walker)
     const [x,z]=barn.local(eye.x-yard.position.x,eye.z-yard.position.z)
     const [cx,cz]=house.local(eye.x-yard.position.x,eye.z-yard.position.z)
     const byHouse=main&&Math.abs(cx)<7&&Math.abs(cz)<11
@@ -223,5 +224,5 @@ export function farmLight(scene,yard,rail,u){
       glass.visible=panes.visible=true
     }
   }
-  return {render,idle}
+  return {render,idle,yard,garden:crops.sync}
 }

@@ -79,7 +79,7 @@ export function landscape(scene,shape,shade,uniforms,rail){
       #include <begin_vertex>
       P=position; N=normal; A=aux;`)
     s.fragmentShader=v+`
-      uniform sampler2D grain,woodShade,planting;uniform vec3 foliage[12];
+      uniform sampler2D grain,woodShade,planting,cultivated;uniform vec3 foliage[12];
       uniform vec3 sun;
       uniform float dusk,reflecting,hasMirror,drift,wind;
       uniform sampler2D rockNormal,rockAlbedo,snowNormal,snowAlbedo,slopeMap,mirror,hoof;

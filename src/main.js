@@ -1,3 +1,5 @@
+import {countryside,landing} from './range.js'
+import {yardSync} from './chores.js'
 import {farmDesk} from './farm-desk.js'
 import {smallholding} from './smallholding.js'
 import {harvest} from './harvest.js'
@@ -50,7 +52,7 @@ let volumeOn=false,windLevel=1,farm=false,farmStart=0,drift=0,windGain=1
 const yawPitch=new T.Vector2(),joystick=new T.Vector2()
 let site=0,lens=0,lensStart=0,focusPass,guest,walking=''
 let country=false,selection=9,specimen=null,closeStart=0,walkZoom=1
-let home,desk,returnView
+let home,desk,returnView,outdoors,working=false,lastLand=[0,0]
 const staging=[]
 for(const [i,crop] of crops.entries())$('#crop').add(new Option(crop[1],String(i)))
 $('#crop').value=String(selection)
@@ -218,7 +220,7 @@ function draw(dt){
     const p=path(nose),tangent=path(nose+.15).sub(path(nose-.15)).normalize()
     uniforms.head.value.set(p.x,p.z,tangent.x,tangent.z)
   }
-  if(walking&&!capture&&!specimen)guest.advance(dt,keys,joystick,!paused)
+  if(walking&&!capture&&!specimen&&!(working&&outdoors.map))guest.advance(dt,keys,joystick,!paused)
   let fov
   if(home){
     fov=home.pose(camera,desired,t,dt,strength,keys,joystick)
@@ -227,7 +229,7 @@ function draw(dt){
     guest.root.visible=false
     fov=world.harvest.inspect(specimen,t-closeStart,camera,desired,yawPitch)
   }else fov=walking?guest.pose(camera,strength,zoom,dt):explore?48:guided(t,nose)
-  if(walking&&!capture)walkStatus()
+  if(walking&&!capture){walkStatus();if(working)outdoors.update()}
   if(explore){
     heading.set(0,0,-1).applyQuaternion(camera.quaternion)
     right.crossVectors(heading,up).normalize()
@@ -303,7 +305,7 @@ function wake(){
   clearTimeout(hideTimer)
   hideTimer=setTimeout(()=>{
     const hovering=matchMedia('(hover:hover)').matches&&$('#ui button:hover')
-    if(!home&&!busy&&!paused&&!explore&&!walking&&!$('dialog').open&&!hovering&&!$('button:focus-visible'))document.body.classList.add('idle')
+    if(!working&&!home&&!busy&&!paused&&!explore&&!walking&&!$('dialog').open&&!hovering&&!$('button:focus-visible'))document.body.classList.add('idle')
   },6500)
 }
 function toggle(id,yes){$(id).setAttribute('aria-pressed',String(yes))}
@@ -328,6 +330,8 @@ function walkStatus(){
   if($('#place').textContent!==place)$('#place').textContent=place
 }
 function ui(){
+  $('#homestead span').textContent=walking&&!specimen?'Tend':'My farm'
+  $('#homestead').title=walking&&!specimen?'Work here (E)':'Plant seeds and raise a family (M)'
   toggle('#lake',!rail);toggle('#rail',rail);toggle('#fly',explore)
   toggle('#farm',farm);toggle('#wind',windLevel>0);toggle('#audio',volumeOn)
   $('#wind').dataset.level=String(windLevel)
@@ -403,6 +407,14 @@ async function change(which){
     if(!worlds[+which])$('#progress').textContent='Mapping the mountains'
     world=worlds[+which]??=await entry(which)
     rail=which
+    if(!capture){
+      let saved=false
+      try{saved=!!localStorage.getItem('banff.farm.v1')}catch{}
+      if(desk||saved){
+        initDesk()
+        syncLand(desk.game)
+      }
+    }
     country=firstView&&!capture&&(params.get('view')??document.documentElement.dataset.open)==='fields'
     clock=0;farm=false;site=0;lens=0;farmStart=0;drift=0
     free(false)
@@ -428,7 +440,7 @@ function tour(k){
   country=false;farm=true;site=k;lens=0;farmStart=clock
   free(false)
 }
-function beginWalk(place){
+function beginWalk(place,plot){
   if(!world||busy)return
   specimen=null
   country=place==='rows'
@@ -437,7 +449,7 @@ function beginWalk(place){
   keys.clear();joystick.set(0,0);yawPitch.set(0,0);zoom=1
   walking=place
   guest??=visitor()
-  guest.start(world,rail,holding(),walking,country?world.harvest.estate.stops[selection]:null)
+  guest.start(world,rail,holding(),walking,country?(plot??world.harvest.estate.stops[selection]):null)
   ui()
 }
 function fields(on){
@@ -451,11 +463,11 @@ function pickCrop(index){
   beginWalk('rows')
   if(detail)inspectCrop()
 }
-function inspectCrop(){
+function inspectCrop(zone){
   if(busy||walking!=='rows')return
   if(guest.state().auto)guest.go()
   if(!specimen)walkZoom=zoom
-  specimen=specimen?null:world.harvest.specimen(selection,guest.state())
+  specimen=specimen?null:world.harvest.specimen(selection,guest.state(),zone)
   keys.clear();joystick.set(0,0);yawPitch.set(0,0);zoom=specimen?1:walkZoom
   closeStart=clock
   ui()
@@ -474,10 +486,10 @@ $('#rowPrev').onclick=()=>pickCrop(selection-1)
 $('#rowNext').onclick=()=>pickCrop(selection+1)
 $('#crop').onchange=e=>{pickCrop(Number(e.target.value));e.target.blur()}
 function switchEye(){if(specimen)inspectCrop();if(walking){guest.switchEye();ui()}}
-function enter(){
+function enter(target){
   if(!walking)return
   if(specimen)inspectCrop()
-  guest.go()
+  guest.go(target==='garden'?'garden':undefined)
   if(guest.state().auto)paused=false
   ui()
 }
@@ -527,24 +539,90 @@ function exitHome(){
   else free(false)
   $('#homestead').focus({preventScroll:true})
 }
-function openHome(){
-  if(busy||capture||home)return
-  returnView=country?'fields':farm?'farm':'tour'
-  country=farm=false;site=lens=0
-  free(false)
+function syncLand(game){
+  world.harvest.sync(game)
+  yardSync(world,rail,game)
+  dirty=true
+}
+function resetInput(){
+  keys.clear();joystick.set(0,0);zoom=1;steering=null
+  $('#stick i').style.transform=''
+}
+function initDesk(){
   desk??=farmDesk({
-    exit:exitHome,
+    exit:exitHome,changed:syncLand,travel:()=>workAt(lastLand[+rail]),
     switchValley:async()=>{
       releaseHome()
       await change(!rail)
       if(!busy)mountHome()
     },
-    reset:()=>{
-      keys.clear();joystick.set(0,0);zoom=1
-      $('#stick i').style.transform=''
+    reset:resetInput
+  })
+}
+function openHome(){
+  if(busy||capture||home)return
+  returnView=country?'fields':farm?'farm':'tour'
+  country=farm=false;site=lens=0
+  free(false)
+  initDesk()
+  mountHome()
+}
+function finishWork(){
+  if(!working)return
+  outdoors.stop()
+  working=false
+  resetInput()
+  if(specimen)inspectCrop()
+}
+function backToTours(){
+  finishWork()
+  if(guest.state().auto)guest.go()
+  ui()
+}
+function workAt(location){
+  if(capture||busy)return
+  initDesk()
+  if(home){releaseHome();desk.hide()}
+  if(working)finishWork()
+  if(typeof location==='number'){
+    lastLand[+rail]=location
+    const {plot,x,z,yaw}=landing(+rail,location)
+    selection=plot.key
+    beginWalk('rows',plot)
+    guest.position(x,z,yaw)
+  }else if(location){
+    const neighbour=location.startsWith('site')
+    tour(neighbour?Number(location.slice(4)):0)
+    beginWalk(neighbour?'yard':location)
+    if(neighbour){
+      const [x,z]=rail?(site===1?[-1.33,4.31]:[0,2.23]):site===1?[0,2.38]:[-1.65,2.88]
+      guest.position(x,z,0)
+    }
+    if(location==='garden')guest.position(10.2,4.26,0)
+    if(location==='yard')guest.position(0,4.81,0)
+  }
+  if(!walking)return
+  if(guest.state().auto)guest.go()
+  resetInput()
+  outdoors??=countryside({
+    desk,travel:workAt,leave:backToTours,eye:switchEye,go:enter,clear:resetInput,
+    visitHome:tab=>{
+      if(walking==='rows'&&$('#range').dataset.target)lastLand[+rail]=+$('#range').dataset.target
+      finishWork()
+      openHome()
+      if(tab)desk.visit(tab)
+    },
+    inspect:id=>{inspectCrop(id);return !!specimen},
+    swap:async()=>{
+      finishWork()
+      await change(!rail)
+      workAt(lastLand[+rail])
+      outdoors.openMap()
     }
   })
-  mountHome()
+  working=true
+  outdoors.start(world,rail,site,walking==='rows',guest)
+  ui()
 }
 function mountHome(){
   home=world.home??=smallholding(world,rail)
@@ -552,7 +630,7 @@ function mountHome(){
   desk.show(home,+rail)
   dirty=true
 }
-$('#homestead').onclick=openHome
+$('#homestead').onclick=()=>walking&&!specimen?workAt():openHome()
 $('#farm').onclick=visitFarm
 $('#wind').onclick=()=>{
   windLevel=(windLevel+1)%3
@@ -589,7 +667,26 @@ document.addEventListener('fullscreenchange',()=>toggle('#full',!!document.fulls
 $('dialog').addEventListener('close',wake)
 addEventListener('keydown',e=>{
   if($('dialog').open||e.ctrlKey||e.metaKey||e.altKey||busy)return
-  if(e.target.matches('select,input'))return
+  if(e.target.matches('select,input')&&e.code!=='Escape')return
+  if(working){
+    if(e.code==='Enter'&&e.target.matches('button:focus-visible'))return
+    if(!e.repeat){
+      if(!outdoors.map){
+        if(e.code==='KeyG')$('#wind').click()
+        if(e.code==='Space'&&!e.target.matches('button')){e.preventDefault();play()}
+      }
+      outdoors.key(e.code)
+    }
+    if(working&&!outdoors.map&&!specimen&&/^(Key[WASD]|Arrow\w+|ShiftLeft|ShiftRight)$/.test(e.code)){
+      if(e.code.startsWith('Arrow'))e.preventDefault()
+      keys.add(e.code)
+    }
+    return
+  }
+  if(walking&&!specimen&&e.code==='KeyE'){
+    if(!e.repeat)workAt()
+    return
+  }
   if(home){
     if(!e.repeat){
       if(e.code==='KeyG')desk.weather('wind')
@@ -717,7 +814,9 @@ if(capture){
 }
 change(initial).then(()=>{
   requestAnimationFrame(loop)
-  if(!capture&&(params.get('view')??document.documentElement.dataset.open)==='home')openHome()
+  const launch=params.get('view')??document.documentElement.dataset.open
+  if(!capture&&launch==='home')openHome()
+  if(!capture&&launch==='land')workAt(lastLand[+rail])
   // Start the second valley once the first full-resolution frame is on screen.
   const later=!initial
   function preload(){

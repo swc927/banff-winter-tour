@@ -152,6 +152,7 @@ export function smallholding(world,rail){
   stop('family',0,'Family bench',table[0],table[1]+.82,2.21)
   const fixed=footprint.length,staticStops=stops.length
   let game,farm,section='overview',index=0,spin=0,tilt=0
+  let actionTime=0,faceTarget=null
   let x=.85,z=7.93,yaw=.081,pitch=-.205,face=yaw,metres=0,speed=0,first=false,walker
   world.scene.add(root)
   root.visible=false
@@ -228,6 +229,13 @@ export function smallholding(world,rail){
     if(farm)grow()
   }
   function fx(action,i=0){
+    if(section==='walk'&&walker){
+      const target=nearest()
+      faceTarget=target?Math.atan2(x-target.x,z-target.z):yaw
+      walker.act(action,target?.section)
+    }
+    if(['talk','gift','date','marry'].includes(action))neighbours[i]?.greet?.()
+    if(action==='care')children[i]?.person.greet?.()
     if(['plant','water','harvest'].includes(action)){
       const p=tops[i].position
       sprayFX.start(action,p.x,p.y+.045,p.z)
@@ -287,8 +295,16 @@ export function smallholding(world,rail){
     }
     speed+=((dt?d/dt:0)-speed)*(1-Math.exp(-22*dt))
     const y=ground(x,z),g=walker.root
-    g.position.set(x,y,z);g.rotation.y=face
-    walker.update(t,metres,speed,wind)
+    g.position.set(x,y,z)
+    if(walker.busy?.()&&d>.0001)walker.act(null)
+    if(walker.busy?.()&&faceTarget!==null){
+      const turn=faceTarget-face
+      face+=Math.atan2(sin(turn),cos(turn))*(1-Math.exp(-dt*14))
+    }
+    if(d||walker.busy?.())actionTime+=dt
+    else actionTime=Math.max(actionTime,t)
+    g.rotation.y=face
+    walker.update(actionTime,metres,speed,wind,ground)
     aim.set(hub+x,y+1.19,south+z)
     const u=sin(yaw)*cos(pitch),v=cos(yaw)*cos(pitch)
     let r=3.1

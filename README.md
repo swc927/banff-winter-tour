@@ -1,14 +1,26 @@
-# Banff Winter · A farm of your own
+# Banff Winter · Walk the farmland
 
-[Play Homestead](https://github.com/swc927/banff-winter-tour/releases/download/v2.0.0/Banff-Homestead.html) · [Start in the fields](https://github.com/swc927/banff-winter-tour/releases/download/v2.0.0/Banff-Fields.html) · [Start over the lake](https://github.com/swc927/banff-winter-tour/releases/download/v2.0.0/Banff-Winter.html)
+[Start on foot](https://github.com/swc927/banff-winter-tour/releases/download/v2.1.0/Banff-Farmland.html) · [Play Homestead](https://github.com/swc927/banff-winter-tour/releases/download/v2.1.0/Banff-Homestead.html) · [Fly over the fields](https://github.com/swc927/banff-winter-tour/releases/download/v2.1.0/Banff-Fields.html) · [Start over the lake](https://github.com/swc927/banff-winter-tour/releases/download/v2.1.0/Banff-Winter.html)
 
-Download **one** HTML file and open it in Chrome. All three contain the same offline game, the flight over Two Jack Lake and the train through the Bow Valley. If you start on a tour, choose **My farm** or press **M**. Use the valley switch in the upper left to visit your second farm in the same save.
+Download **one** HTML file and open it in Chrome. Every edition contains both valleys and the same offline game. **Banff-Farmland** starts you on foot beside the sunflowers. From Homestead choose **Fields**. On a tour choose **Walk rows** or **Walk**, then **Tend** or E.
+
+![The player waters new cabbage seedlings in the lake valley](docs/farmland.jpg)
+
+## Work a field
+
+1. Use WASD or the joystick to walk. Drag to turn, press V to change perspective and choose **Inspect** to examine the leaves. The action follows your position. Between two beds choose **Other side** or press X to change targets.
+2. Harvest the ripe section with **E** or **Harvest**. Choose a seed, press **Plant seeds**, then **Water**. Try free kale for a one-day crop. Watered soil turns darker. Choose **Next day** to advance both farms together. Water slower crops on each growing day. Use **Market** to sell your baskets.
+3. Press T or **Map**. Choose a field on the map or by number, then section A, B, C or D. This puts you at that section's aisle. You can walk across fields within a connected block. The map also lets you travel to distant blocks, yards and the other valley. Each of the 103 fields has four independently managed sections. One action tends the whole section. A harvest adds one basket.
+4. Choose a farmyard from the map. Approach a worker to talk, an animal to feed it, or an orchard tree to pick apples. Press X or **Next nearby** to choose between nearby subjects. Feed costs one coin per group per day. Use **Walk in** at the greenhouse for the indoor beds. The initial tomatoes, peppers and basil sell immediately. All beds accept the regular 12 seed varieties.
+5. Choose **My farm** or M for your household, livestock, savings and friends. In the home yard, **Walk** and E also let you tend the nearest bed, feed a pet or talk without leaving your character. **Fields** takes you back to the land.
+
+## Life at home
 
 ![A lakeside market with four planted beds, a hen, a sheep, a cow and Pip](docs/homestead.jpg)
 
 *Day 21 of a demonstration game. A new household starts with 30 coins and one ripe bed at each farm.*
 
-## Your first harvest
+### Start a household
 
 1. In **Garden**, open **Bed 4** and choose **Harvest**. Sell it in **Market** or keep it for a gift. For a first planting, choose **Bed 1** → **Kale** → **Plant Kale** → **Water bed**.
 2. Tend both farms before choosing **Next day**. Kale takes one watered day and sells for four coins. Other seeds take up to three watered days. The clock only moves when you choose. Jobs in **Market** pay eight coins once per day across the two farms.
@@ -35,7 +47,7 @@ npm ci
 npm run build
 ```
 
-Open `dist/Banff-Homestead.html`, `dist/Banff-Fields.html` or `dist/Banff.html`. Each file contains both valleys and all controls. The viewer unpacks prepared models and starts the graphics work while background tasks build the terrain and place the trees. The first frame can still take time on a busy computer. A still of the destination and a progress message stay visible during setup. Once the first scene is visible, the viewer starts preparing the other valley. Subsequent switches reuse each scene. Move the pointer or tap to reveal the controls.
+Open `dist/Banff-Farmland.html`, `dist/Banff-Homestead.html`, `dist/Banff-Fields.html` or `dist/Banff.html`. Each file contains both valleys and all controls. The viewer unpacks prepared models and starts the graphics work while background tasks build the terrain and place the trees. The first frame can still take time on a busy computer. A still of the destination and a progress message stay visible during setup. Once the first scene is visible, the viewer starts preparing the other valley. Subsequent switches reuse each scene. Move the pointer or tap to reveal the controls.
 
 ## Explore the fields
 
@@ -50,7 +62,7 @@ Open `dist/Banff-Homestead.html`, `dist/Banff-Fields.html` or `dist/Banff.html`.
 | Train | 60 | 35.26 ha | 4,681 |
 | Total | 103 | 60.06 ha | 8,052 |
 
-The areas measure the flat map footprint of the planted beds, excluding access lanes. Totals use unrounded square metres. This imagined harvest mixes mature crops with early snow in the mountains. The 103 field blocks and tour greenhouses are for exploration. Plant and harvest in the four personal beds per valley under **My farm**. Tractors are scenery.
+The areas measure the flat map footprint of the planted beds, excluding access lanes. Totals use unrounded square metres. This imagined harvest mixes mature crops with early snow in the mountains. You can tend 412 field sections, 16 kitchen garden beds and eight personal beds across the two valleys. Tractors are scenery.
 
 ## Visit the farmyards
 
@@ -70,12 +82,16 @@ Each main yard has two farmers, a horse, two cattle, four sheep and a border col
 3. Press **V** to look through the visitor’s eyes. Drag to look left and right. Inside the greenhouse, look down at the plant labels. Tomatoes and peppers grow at the far end. Outside, look for kale under the frost.
 4. Choose **Walk out** or walk back yourself. **End walk** returns to the guided farm tour.
 
-Each kitchen garden has 106 plants. The two valleys together have 212 plants in the growing beds, plus berry shrubs, evergreen borders and dry winter grasses. The small cottages and the outbuildings at the four neighbouring farms are exterior views only.
+Each kitchen garden starts with 106 plants. The two valleys together start with 212 plants in the growing beds, plus berry shrubs, evergreen borders and dry winter grasses. The small cottages and the outbuildings at the four neighbouring farms are exterior views only.
 
 ## Controls
 
 | Action | Control |
 | --- | --- |
+| Open the map while working | Map or T |
+| Tend a nearby crop, feed or speak | Action button or E |
+| Choose the other side or another nearby target | X |
+| Return from work to the tour controls | Tours or Escape |
 | Open My farm from a tour | My farm or M |
 | Choose Lake or Train | Use the buttons or press 1 or 2 |
 | Enter or leave the field flyover | Fields or 8 |
@@ -108,6 +124,12 @@ The large landforms use real elevation samples. The route, rail equipment, farms
 ## Verify and export
 
 ```sh
+node tools/check-land.mjs
+node tools/check-planted.mjs
+node tools/check-handwork.mjs
+node tools/check-chores.mjs
+node tools/check-range.mjs
+node tools/check-yards.mjs
 node tools/check-homestead.mjs
 node tools/check-smallholding.mjs
 node tools/check-game.mjs

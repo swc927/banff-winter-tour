@@ -1,6 +1,6 @@
 # Visual field notes
 
-The farm game uses original characters and stories. Growth times, family milestones, crop prices and animal care are fictional game rules. The leaf surfaces, veins and wind response are generated in code.
+The farm game uses original characters and stories. The four sections per plot, watering cycle, one-basket yield and daily work at neighbouring farms are gameplay choices. Growth times, family milestones, crop prices and animal care are fictional game rules. The leaf surfaces, veins and wind response are generated in code.
 
 The viewer renders an original 3D scene. The films informed the composition, lighting and motion. No YouTube frames, sound or music are embedded. The two surface scans used for materials are credited below. The dates below refer to inspection on 29 December 2026. No flight track or calibrated lens data accompanied the video.
 

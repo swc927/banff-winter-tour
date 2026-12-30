@@ -85,13 +85,15 @@ const inside=(x,z,b,r)=>{
   return a*a+d*d<r*r
 }
 export function visitor(){
-  const {root,update}=makeWalker()
+  const {root,update,act,busy}=makeWalker()
+  let facing=null
   let fields,soil,origin,sites,zone,id,blocks,herd,locals,frameTime=0
   let x=0,z=0,yaw=0,pitch=-.13,face=0,metres=0,velocity=0,camDistance=3.36
   let eye=false,goal=null,interior=''
   const temp=new T.Vector3(),look=new T.Vector3(),delta=new T.Vector3()
   function start(world,rail,holding,key,plot){
     world.scene.add(root)
+    act?.(null);facing=null
     sites=destinations(rail)
     id=holding?.site.id??'main'
     zone=sites[holding?'yard':key]
@@ -116,6 +118,16 @@ export function visitor(){
     camDistance=3.36
     root.visible=true
   }
+  function position(a,b,angle){
+    if(blocked(a,b))return false
+    x=a;z=b;yaw=face=angle;pitch=-.31;goal=null;velocity=0
+    return true
+  }
+  function perform(action,target){
+    goal=null
+    facing=target?Math.atan2(x-target.x,z-target.z):yaw
+    act(action,target?.kind)
+  }
   function blocked(u,v){
     if(id==='rows')return !fields.blocks.some(b=>distanceToBlock(u,v,b)<=.15)||blocks.some(b=>inside(u,v,b,.39))
     const bound=id==='main'?26:14
@@ -134,8 +146,9 @@ export function visitor(){
     goal=null
     yaw-=dx;pitch=clamp(pitch-dy,-.86,.58)
   }
-  function go(){
+  function go(destination){
     if(goal!==null){goal=null;return}
+    if(destination)zone=sites[destination]
     // A manual walk can arrive at a different doorway than its starting point.
     if(interior)zone=sites[{Barn:'barn',Greenhouse:'garden',Farmhouse:'house'}[interior]]
     const [u,v]=zone.local(x,z)
@@ -188,7 +201,12 @@ export function visitor(){
       metres+=dist
     }
     velocity+=((dt?dist/dt:0)-velocity)*(1-Math.exp(-22*dt))
-    if(play||dist>0)frameTime+=dt
+    if(busy?.()&&dist>.0001)act(null)
+    if(busy?.()&&facing!==null){
+      const delta=facing-face
+      face+=Math.atan2(sin(delta),cos(delta))*(1-Math.exp(-dt*14))
+    }
+    if(play||dist>0||busy?.())frameTime+=dt
   }
   function pose(cam,wind,zoom,dt){
     const [u,v]=sites.barn.local(x,z),[p,q]=sites.garden.local(x,z)
@@ -200,7 +218,7 @@ export function visitor(){
     interior=barn?'Barn':glass?'Greenhouse':home?'Farmhouse':''
     const h=id==='rows'?soil(x,z):barn?.055:glass?.047:porch?(hz>7.09?.158:hz>6.66?.317:.475):0
     root.position.set(x,h,z).add(origin);root.rotation.y=face
-    update(frameTime,metres,velocity,wind)
+    update(frameTime,metres,velocity,wind,id==='rows'?soil:undefined)
     const rise=.013*Math.sin(metres*9.0)*Math.min(1,velocity)
     look.copy(root.position);look.y+=eye?1.58+rise:1.24
     delta.set(sin(yaw)*cos(pitch),-sin(pitch),cos(yaw)*cos(pitch))
@@ -235,7 +253,7 @@ export function visitor(){
     if(first==='stalls'){eye=true;yaw+=.96+.27*Math.sin(t-.9);pitch=-.061}
     if(first==='kitchen'){eye=true;yaw+=.94+.27*Math.sin(t-.9);pitch=-.18}
   }
-  return {root,start,steer,go,advance,pose,shot,stop(){goal=null;root.removeFromParent()},
+  return {root,start,steer,go,advance,pose,shot,perform,position,stop(){goal=null;root.removeFromParent()},
     switchEye(){eye=!eye},state(){return {x,z,yaw,eye,inside:interior,auto:goal!==null,
       entered:!!interior||zone.local(x,z)[1]<zone.door,metres}}}
 }

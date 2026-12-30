@@ -45,9 +45,24 @@ export function clump(type,tint,h){
   }
   if(type==='red'||type==='savoy'){
     const red=type==='red'
-    bulb(0,0,.194,0,1,red?0x8c3b56:0x91b957,6)
-    for(let i=0;i<6;i++)
-      leaf(0,0,.018,i*golden,.338,.12+.027*i,.148,.193,red?0x475039:0x426c38)
+    // The outer wrappers carry most of the silhouette. Curl the margins
+    // up beside the head and vary their tips at the same heights as the
+    // larger mesh. The small core peeks through the gaps between leaves.
+    bulb(0,0,.146,.235,1,red?0x783954:0x749849,5)
+    for(let i=0;i<7;i++){
+      const k=i/6,a=i*golden+.11*sin(3.1*i)
+      const tone=red?(i<4?0x364a49:0x584258):(i<4?0x355e39:0x4d803d)
+      const reach=.36-.105*k+.022*sin(4*i),w=.174-.039*k
+      const y=.38+.49*k+.12*sin(5*i),arch=.213-.136*k
+      const base=disk(a,.034,0,.02+.016*i,tone,.35)
+      const left=disk(a,.51*reach,-w,.57*y+arch,tone,.8)
+      const right=disk(a,.48*reach,w,.54*y+arch+.06,tone,.68)
+      const rib=disk(a,.61*reach,0,.56*y+.55*arch,tone,.78)
+      const edge=disk(a,.91*reach,-.74*w,y+.032,tone,1.1)
+      const tip=disk(a,reach,.026,y-.088,tone,.92)
+      const roll=disk(a,.83*reach,.81*w,y+.066,tone,1.08)
+      indices.push(base,right,rib,base,rib,left,left,rib,edge,edge,rib,tip,tip,rib,roll,roll,rib,right)
+    }
   }else if(type==='squash'){
     bulb(-.186,.153,.231,-.054,.846,0xef7313,7)
     bulb(.236,-.042,.164,-.038,.558,0xff9820,6)
@@ -70,18 +85,25 @@ export function clump(type,tint,h){
       const l=root(-1),r=root(1),m=bend(-1),n=bend(1),t=neck(1),u=neck(-1)
       indices.push(l,r,n,n,m,l,m,n,t,t,u,m)
     }
-    for(let i=0;i<10;i++){
-      const y=.133+.065*i,w=1.06-.004*i*i
+    for(let i=0;i<11;i++){
+      const y=.132+.066*i,w=1.06-.004*i*i
       const upper=Math.max(0,(y-.57)/.329),lower=Math.min(1,y/.57)
       leaf(.036*lower-.076*upper,.027*lower+.149*upper,y,golden*i+.16,.081+.271*w,-.045+.006*i,.13*w,.079,i%2?0x549129:0x397632,
         undefined,i%2===0)
     }
     const head=(a,r,offset,c,g)=>vertex(-.04+r*cos(a),.89+.973*r*sin(a)/h,.162-.21*r*sin(a)+offset,c,g)
+    // Keep the yellow petals behind the disk. The olive calyx is visible
+    // instead of the brown florets when the route passes behind a flower.
+    const back=head(0,0,-.024,0x617f31,.72)
+    for(let i=0;i<7;i++){
+      const a=turn*i/7
+      indices.push(back,head(a,.125,-.01,0x708c39,.88),head(a+turn/7,.125,-.01,0x708c39,.94))
+    }
     const hub=head(0,0,.06,0x704324,.98)
     for(let i=0;i<11;i++){
       const a=turn*i/11
       indices.push(hub,head(a,.107,.023,0x492115,1),head(a+turn/11,.107,.023,0x492115,1))
-      const inner=head(a,.074,.014,0xe37d0a,.83)
+      const inner=head(a,.074,.009,0xe37d0a,.83)
       const p=head(a-.419,.166,.011,0xffc01e,.95)
       const q=head(a+.419,.166,.011,0xffc01e,.99)
       const end=head(a,.208+.013*sin(i*2),-.014+.024*sin(i*2.9),0xffd12e,1.16)

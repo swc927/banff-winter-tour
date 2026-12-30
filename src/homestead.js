@@ -1,6 +1,7 @@
 // One household across the two valleys. Only a deliberate sleep advances time.
 // Keep saves independent of cameras, scene graphs, browser clocks and DOM state.
-import {crops} from './acreage.js'
+import {crops,estates} from './acreage.js'
+import {yardIds} from './yard-ids.js'
 
 export const rules={wage:8,petCost:1,bond:5,hearts:8,date:3,marry:6,wedding:24,kids:2}
 export const dogName='Pip'
@@ -73,7 +74,7 @@ export function childStage(kid){
 
 export function createGame(){
   return {
-    version:1,day:1,coins:30,worked:false,
+    version:1,day:1,coins:30,worked:false,fields:[{},{}],yards:[{},{}],
     farms:starter.map(crop=>({
       beds:[null,null,null,{crop,growth:seeds[crop].days,watered:false}],
       animals:animals.map(()=>null)
@@ -109,7 +110,10 @@ export function loadGame(input){
     valid(Array.isArray(a)&&a.length===length)
     return Array.from({length},(_,i)=>read(a[i],i))
   }
-  shape(g,'version day coins worked farms stock pet friends dating dateDay spouse kids')
+  // The original v1 save omits both sparse ledgers. Missing quarters retain
+  // their original crop. An explicit null denotes a harvested, empty plot.
+  const expanded=g&&Object.hasOwn(g,'fields')
+  shape(g,'version day coins worked farms stock pet friends dating dateDay spouse kids'+(expanded?' fields yards':''))
   valid(g.version===1)
   const save=createGame()
   const day=save.day=number(g.day,10000000,1)
@@ -121,9 +125,43 @@ export function loadGame(input){
   const plots=save.farms.length*save.farms[0].beds.length
   const maximumIncome=plots*Math.max(...seeds.map(s=>s.price))+
     save.farms.length*animals.reduce((sum,a)=>sum+a.price,0)+rules.wage+2
-  const limit=save.coins+giftValue+maximumIncome*(day-1)+(save.worked?rules.wage:0)
+  let limit=save.coins+giftValue+maximumIncome*(day-1)+(save.worked?rules.wage:0)
+  const ripe=seeds.map(()=>0),extra=seeds.map(()=>0)
+  let growing=0
+  function readLand(raw,v,fields){
+    valid(raw&&typeof raw==='object'&&!Array.isArray(raw))
+    const result={}
+    for(const [id,b] of Object.entries(raw)){
+      const target=fields?fieldTarget(v,Number(id)):chores[v].get(id)
+      valid(target&&String(target.id)===id)
+      if(!fields&&target.kind!=='garden'){
+        valid(b===true)
+        result[id]=true
+        continue
+      }
+      growing++
+      if(target.seed>=0){
+        extra[target.seed]++
+        limit+=seeds[target.seed].price
+      }else limit+=target.value
+      if(b===null){result[id]=null;continue}
+      shape(b,'crop growth watered')
+      const crop=number(b.crop,seeds.length-1),days=seeds[crop].days
+      const growth=number(b.growth,Math.min(day-1,days)),watered=flag(b.watered)
+      valid(growth<days||!watered)
+      if(growth===days)ripe[crop]++
+      result[id]={crop,growth,watered}
+    }
+    if(!fields)for(const a of chores[v].values())if(a.kind==='fruit')
+      limit+=(day-1+Number(!!raw[a.id]))*a.value
+    return result
+  }
+  if(expanded){
+    save.fields=list(g.fields,2,(raw,v)=>readLand(raw,v,true))
+    save.yards=list(g.yards,2,(raw,v)=>readLand(raw,v,false))
+    limit+=growing*(day-1)*Math.max(...seeds.map(s=>s.price))
+  }
   save.coins=number(g.coins,limit)
-  const ripe=seeds.map(()=>0)
   let goods=0
   save.farms=list(g.farms,2,(f,valley)=>{
     shape(f,'beds animals')
@@ -149,11 +187,11 @@ export function loadGame(input){
     return {beds,animals:herd}
   })
   save.stock=list(g.stock,seeds.length,(n,i)=>{
-    number(n,plots*(day-1)+Number(starter.includes(i))-ripe[i])
+    number(n,(plots+growing)*(day-1)+extra[i]+Number(starter.includes(i))-ripe[i])
     ripe[i]+=n
     return n
   })
-  valid(ripe.reduce((a,b)=>a+b,0)<=plots*(day-1)+starter.length)
+  valid(ripe.reduce((a,b)=>a+b,0)<=(plots+growing)*(day-1)+starter.length+extra.reduce((a,b)=>a+b,0))
   valid(save.coins+goods+ripe.reduce((sum,n,i)=>sum+n*seeds[i].price,0)<=limit)
   shape(g.pet,'bond fed')
   save.pet={bond:number(g.pet.bond,Math.min(day,rules.bond)),fed:flag(g.pet.fed)}
@@ -242,6 +280,14 @@ function sleep(g){
       a.growth=Math.min(animals[i].days,a.growth+1)
       if(a.growth===animals[i].days){a.ready=true;products++}
     })
+  }
+  for(const v of [0,1]){
+    for(const [id,target] of chores[v])if(target.kind!=='garden')delete g.yards[v][id]
+    for(const b of [...Object.values(g.fields[v]),...Object.values(g.yards[v])]){
+      if(!b?.watered)continue
+      b.watered=false
+      if(++b.growth===seeds[b.crop].days)harvest++
+    }
   }
   const changes=[]
   if(harvest)changes.push(harvest+(harvest===1?' bed ripe':' beds ripe'))
@@ -353,4 +399,70 @@ export function act(g,valley,action,i=0,choice=0){
     }
   }
   return {ok:true,message}
+}
+
+const chores=[0,1].map(v=>new Map(yardIds(!!v).map(a=>[a.id,a])))
+export function fieldTarget(v,id){
+  if(!Number.isInteger(id)||id<0)return
+  const plot=estates[v]?.plots[Math.floor(id/4)]
+  if(plot)return {kind:'field',id,seed:plot.key,name:'Field '+(plot.index+1)+' · '+'ABCD'[id%4]}
+}
+export function planting(game,v,target){
+  const entry=(target.kind==='field'?game.fields:game.yards)[v][target.id]
+  if(entry!==undefined)return entry
+  const crop=target.seed
+  return {crop,growth:seeds[crop]?.days??1,watered:false}
+}
+
+// Resolve the action again at the current position before changing a save.
+// Only canonical plot and yard definitions supply prices and starter crops.
+export function landAction(game,v,where,seed=0,commit=false){
+  const target=where?.kind==='field'?fieldTarget(v,where.id):chores[v]?.get(where?.id)
+  if(!target||target.kind!==where.kind)return null
+  const {kind,id,name}=target
+  const land=kind==='field'?game.fields[v]:game.yards[v]
+  function offer(action,label,description,price,effect){
+    const short=game.coins<price
+    const ok=!!action&&!short
+    const result={ok,action,label,description:short?'Need '+(price-game.coins)+' more coins':description,name}
+    if(ok&&commit){
+      game.coins-=price
+      result.message=effect()
+    }
+    return result
+  }
+  if(kind==='garden'||kind==='field'){
+    const b=planting(game,v,target)
+    if(!b){
+      if(!index(seed,seeds))return null
+      const s=seeds[seed]
+      return offer('plant','Plant seeds',s.days+' watered day'+(s.days===1?'':'s')+' · sells for '+s.price,s.cost,()=>{
+        land[id]={crop:seed,growth:0,watered:false}
+        return s.name+' sown. Water the soil.'
+      })
+    }
+    const s=seeds[b.crop],crop=s?.name??target.produce??name
+    if(!s||b.growth===s.days)return offer('harvest','Harvest',crop+' · ready to pick',0,()=>{
+      land[id]=null
+      if(!s){game.coins+=target.value;return crop+' sold · +'+target.value+' coins'}
+      game.stock[b.crop]++
+      return crop+' added to your basket.'
+    })
+    const progress=crop+' · '+b.growth+' / '+s.days+' days'
+    if(b.watered)return offer('','Watered today',progress+' · grows overnight',0)
+    return offer('water','Water',progress,0,()=>{b.watered=true;return crop+' watered. Choose Next day to grow.'})
+  }
+  if(land[id])return offer('',kind==='talk'?'Talked today':kind==='fruit'?'Picked today':'Fed today','Come back tomorrow',0)
+  if(kind==='talk')return offer('talk','Talk','Farm worker',0,()=>{
+    land[id]=true
+    return Array.isArray(target.line)?target.line[(game.day-1)%target.line.length]:target.line
+  })
+  if(kind==='fruit')return offer('harvest','Pick apples','Sell a basket for '+target.value+' coins',0,()=>{
+    land[id]=true;game.coins+=target.value
+    return 'Apples sold · +'+target.value+' coins'
+  })
+  if(kind==='feed')return offer('feed','Feed · 1 coin','Help with the daily feed',1,()=>{
+    land[id]=true
+    return name+' fed. Thank you for helping!'
+  })
 }

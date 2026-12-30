@@ -33,7 +33,7 @@ const btn=(id,label,cls='',extra='')=>`<button type="button" data-do="${id}" cla
 const idx=(i,on)=>`data-index="${i}" aria-pressed="${on}"`
 const hint=s=>s?`<p class="hint">${text(s)}</p>`:''
 
-export function farmDesk({exit,switchValley,reset}){
+export function farmDesk({exit,switchValley,reset,travel,changed}){
   const q=s=>document.querySelector(s)
   const hud=q('#playFarm')
   let game=createGame(),valley=0,home,section='overview',index=0,choice=0
@@ -47,6 +47,7 @@ export function farmDesk({exit,switchValley,reset}){
     blocked=true
   }
   function save(force=false){
+    changed(game)
     try{
       if(!force&&(blocked||localStorage.getItem(slot)!==previous))throw new Error()
       previous=JSON.stringify(game)
@@ -66,6 +67,10 @@ export function farmDesk({exit,switchValley,reset}){
     </div>
     <div id="farmScene"><span></span><strong></strong></div>
     <div id="walkHint" hidden><span>WASD to walk · Drag to turn · E to interact</span><span>Use the joystick and drag to turn</span></div>
+    <div id="onHand" hidden>
+      <select id="walkSeed" aria-label="Seeds in hand">${seeds.map(({name,cost},i)=>`<option value="${i}">${name} · ${cost||'Free'}</option>`).join('')}</select>
+      <span role="status"></span>
+    </div>
     <div id="walkBar" class="ridge" hidden>
       ${btn('manage',icon('home')+'Manage')}${btn('eye','Switch view')}
       ${btn('near','Interact','main')}
@@ -79,7 +84,7 @@ export function farmDesk({exit,switchValley,reset}){
       <nav aria-label="Farm activities">${tabs.map(([id,label])=>btn(id,icon(id)+label)).join('')}</nav>
       <div id="farmContent"></div>
       <div id="farmNews" role="status" aria-live="polite"></div>
-      <div id="farmStep">${btn('walk',icon('walk')+'Walk')}${btn('sleep',icon('day')+'Next day','sunrise')}</div>
+      <div id="farmStep">${btn('walk',icon('walk')+'Walk')}${btn('travel',icon('bed')+'Fields')}${btn('sleep','Next day','sunrise')}</div>
     </aside><input id="readSave" type="file" accept=".json,application/json" hidden>`
   const ledger=q('#ledger'),content=q('#farmContent'),news=q('#farmNews')
   const button=id=>hud.querySelector('[data-do="'+id+'"]')
@@ -208,6 +213,8 @@ export function farmDesk({exit,switchValley,reset}){
     document.body.classList.toggle('onFoot',walking)
     ledger.hidden=walking
     q('#walkBar').hidden=!walking
+    q('#onHand').hidden=!walking
+    if(walking){q('#onHand span').textContent='';q('#walkSeed').hidden=true}
     q('#walkHint').hidden=!walking
     q('#myValley').textContent=valley?'Rail valley':'Lake'
     button('switch').title=valley?'Go to the lake farm':'Go to the railway farm'
@@ -227,14 +234,14 @@ export function farmDesk({exit,switchValley,reset}){
       content.innerHTML=({overview,bed:beds,animal:pens,dog:pens,market,person:neighbours,family,save:files})[section]()
       content.scrollTop=preserve?old:0
       say((blocked&&section!=='save'?saved+' · ':'')+(message||({
-        bed:'Four beds here. Switch valleys for four more.',
+        bed:'Choose Fields to plant anywhere in the valley.',
         person:'Talk once a day. Give their favourite from your basket.',
         market:'Your purse and harvest travel with you.',
         family:'Your household follows you to both farms.',
         dog:'At three hearts Pip earns 2 coins on days you feed him.',
         animal:'Choose Pip to visit your dog.',
         save:saved
-      }[section]||'Choose Garden to plant, or Walk to explore on foot.')))
+      }[section]||'Choose Fields to farm the valley, or Walk to meet your neighbours.')))
     }else{
       button('eye').textContent=firstPerson?'Third person':'First person'
       near=null
@@ -242,7 +249,7 @@ export function farmDesk({exit,switchValley,reset}){
       button('near').textContent='Walk closer'
     }
     button('sleep').disabled=section==='save'||!!status(game,valley,'sleep')
-    button('walk').disabled=section==='save'
+    button('travel').disabled=button('walk').disabled=section==='save'
     measure()
   }
   function visit(to,i=0,message=''){
@@ -252,8 +259,38 @@ export function farmDesk({exit,switchValley,reset}){
     home.focus(section==='save'?'overview':section,index)
     showPage(message)
   }
+  function atHand(target){
+    const {section:key,index:i}=target
+    if(key==='bed'){
+      const b=garden().beds[i]
+      const op=!b?'plant':b.growth===seeds[b.crop].days?'harvest':b.watered?'':'water'
+      if(op)return [op,({plant:'Plant',harvest:'Harvest',water:'Water'})[op]+' · '+target.label]
+    }
+    if(key==='animal'){
+      const a=garden().animals[i]
+      if(a?.ready)return ['collect','Sell '+animals[i].product]
+      if(a&&!a.fed)return ['feed','Feed '+target.label]
+    }
+    if(key==='dog'&&!game.pet.fed)return ['pet','Feed Pip']
+    if(key==='person'&&!game.friends[i].talked)return ['talk','Talk to '+target.label]
+    if(key==='family'&&game.kids[i]&&!game.kids[i].cared)return ['care','Care for '+game.kids[i].name]
+    return ['',target.label]
+  }
   function interact(){
-    if(near)visit(near.section,near.index??0)
+    near=home.nearest()
+    if(!near)return
+    const {section:key,index:i}=near
+    const [op]=atHand(near)
+    if(!op)return visit(key,i)
+    const result=act(game,valley,op,i,Number(q('#walkSeed').value))
+    if(result.ok){
+      save()
+      home.sync(game)
+      home.fx(op,i)
+      near=null
+      proximity()
+    }
+    q('#onHand span').textContent=(blocked?saved+' · ':'')+result.message
   }
   function proximity(){
     if(section!=='walk')return
@@ -262,7 +299,10 @@ export function farmDesk({exit,switchValley,reset}){
     near=next
     const b=button('near')
     b.disabled=!near
-    b.textContent=near?near.label:'Walk closer'
+    const [op,label]=near?atHand(near):['','Walk closer']
+    b.textContent=label
+    q('#onHand span').textContent=''
+    q('#walkSeed').hidden=op!=='plant'
   }
   function eye(){
     if(section!=='walk')return
@@ -311,6 +351,7 @@ export function farmDesk({exit,switchValley,reset}){
       showPage()
     }catch{say('Cannot read this farm save. Your game is unchanged.')}
   }
+  q('#walkSeed').onchange=e=>e.target.blur()
   content.onchange=e=>{
     if(e.target.id!=='seedList')return
     choice=Number(e.target.value)
@@ -323,6 +364,7 @@ export function farmDesk({exit,switchValley,reset}){
     if(id==='save'&&section==='save')return back()
     if(['wind','light','snow','play'].includes(id))return weather(id)
     if(id==='exit')return exit()
+    if(id==='travel')return travel()
     if(id==='switch'){
       hud.inert=true
       try{await switchValley()}finally{hud.inert=false}
@@ -359,5 +401,6 @@ export function farmDesk({exit,switchValley,reset}){
     document.body.classList.remove('playingFarm','onFoot','noFarmHud')
     pending=null
   }
-  return {show,hide,measure,insets,weather,proximity,eye,interact,hideControls,back,get section(){return section}}
+  return {show,hide,measure,insets,weather,proximity,eye,interact,hideControls,back,save,visit,
+    get game(){return game},get warning(){return blocked?saved:''},get section(){return section}}
 }

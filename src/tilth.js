@@ -27,7 +27,8 @@ export function cropPlan(rail){
   }
   const plan=new T.DataTexture(data,704,1152)
   plan.needsUpdate=true
-  return {planting:{value:plan},foliage:{value:crops.map(k=>new T.Color(k[2]))}}
+  const cultivated=new T.DataTexture(new Uint8Array(16*plots.length),4,plots.length)
+  return {planting:{value:plan},cultivated:{value:cultivated},foliage:{value:crops.map(k=>new T.Color(k[2]))}}
 }
 
 export const tilth=`
@@ -69,7 +70,15 @@ if(rural.x>0.&&rural.y>0.&&rural.x<704.&&rural.y<1152.){
     float damp=clamp(.36+chips.r*.56+.26*hills.r+.29*fine.g,.0,1.);
     vec3 bed;
     if(cell.x>9.){
-      int crop=int(cell.x)-10;
+      int quarter=int(step(0.,u.x))+2*int(step(0.,u.y));
+      vec4 state=texelFetch(cultivated,ivec2(quarter,int(cell.y*.5)),0);
+      int crop=max(0,int(state.r*255.+.5)-1);
+      float filled=step(.001,state.r),age=state.g;
+      float canopySize=filled*(.18+.82*age);
+      // Recently watered soil has a darker body and broken, low highlights.
+      float wetness=state.b*clamp(.85+.27*fine.r+.32*dust.g,.45,1.);
+      soil*=1.-.57*wetness;
+      soil+=vec3(.14,.18,.23)*wetness*(.04+.76*pow(spec,21.))*(.22+.78*clod);
       float pitch=crop==8?1.55:.88;
       float spacing=crop==8?1.6:(crop==10?.62:.74);
       float across=(t-2.)/pitch;
@@ -98,12 +107,14 @@ if(rural.x>0.&&rural.y>0.&&rural.x<704.&&rural.y<1152.){
         vec2 corner=rural+(sideways?margin.yx:margin);
         float planted=step(9.5,texelFetch(planting,ivec2(corner),0).r*255.);
         vec2 delta=nominal-(rnd-.5)*vec2(.104,.16);
+        if(slot==0.)delta.y-=.12*state.a;
         float size=(.82+.32*rnd.y)*(crop==8?1.85:(crop==4||crop==5?.75:1.));
+        size*=max(.3,canopySize);
         vec2 toward=sideways?sun.zx:sun.xz;
         float core=1.-smoothstep(.015,.146,length(delta)/size);
         float shade=1.-smoothstep(.036,.343,length(delta+.056*toward*size)/size+.043*dust.g);
         float ao=(.48*core+.42*shade)*step(.018,rnd.x)*(1.-smoothstep(18.,33.,dist));
-        furrow*=vec3(1.)-vec3(1.,.96,.83)*ao*planted;
+        furrow*=vec3(1.)-vec3(1.,.96,.83)*ao*planted*filled;
       }
 
       // Interleave foliage and exposed earth across the canopy. Uneven
@@ -122,7 +133,8 @@ if(rural.x>0.&&rural.y>0.&&rural.x<704.&&rural.y<1152.){
       vegetables*=mix(vec3(.72,.78,.91),vec3(1.16,1.08,.95),ripeness);
       vegetables*=max(.42,1.+.40*chips.b+.31*rock.g+.54*fine.b+.17*hills.b+wave);
       float stalk=smoothstep(12.,32.,dist);
-      bed=mix(furrow,vegetables,cover*stalk);
+      vegetables=mix(green,vegetables,smoothstep(.14,1.,age));
+      bed=mix(furrow,vegetables,cover*stalk*canopySize);
       bed*=1.+.07*edge*scale;
       // Both sides of the aisle share a broken strip of low cover.
       float rim=t+.31*fine.g+.23*dust.b+.16*frost.x+.22*chips.r;
