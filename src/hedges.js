@@ -95,14 +95,22 @@ function nursery(){
   }
   const grasses=finish()
   // Rose canes show the fruit singly and in small terminal bunches.
-  for(let i=0;i<7;i++){
+  for(let i=0;i<9;i++){
     const a=i*2.4,l=.18+r()*.28,h=.54+.61*r()
     let start=radial(a,.075,-.05)
     for(let j=0;j<4;j++){
       const u=(j+1)/4,t=a+.23*sin(i+j)
       const tip=radial(t,.057+l*u*u,h*u)
       twig(start,tip,.016-.003*j,.012-.002*j,i%2?0x793b25:0x73332a,j===3)
+      // Short hooked spur shoots interrupt the long bare canes.
       if(j>0){
+        const spur=start.clone().lerp(tip,.23+r()*.45)
+        const bend=t+1.18*(j%2?-1:1)
+        const hook=spur.clone().add(radial(bend,.068+r()*.078,.031+r()*.107))
+        twig(spur,hook,.005,.0029,0x724438)
+        twig(hook,hook.clone().add(radial(bend-.6,.038,.046)),.003,.001,0x955333)
+        if(r()<.37)blade(hook,hook.clone().add(radial(bend,.043,-.054)),bend,.013,.014,0x925537,3)
+
         const q=t+(j%2?1:-1)*(.8+.64*r())
         const off=tip.clone().add(radial(q,.081+.066*r(),.06+r()*.121))
         twig(tip,off,.0068,.0033,0x853726,i%2===0)
@@ -113,7 +121,12 @@ function nursery(){
           for(let k=0;k<count;k++){
             const fruit=off.clone().add(radial(q+k*2.16,.032,-.023+.033*r()))
             twig(off,fruit,.0027,.0018,0x6b3221)
-            bead(fruit,.016,.023,.016,k%2?0xab2819:0xcb3720,r()<.29,5)
+            bead(fruit,.014,.021,.014,k%2?0xab2819:0xcb3720,r()<.26,6)
+            const calyx=fruit.clone().addScaledVector(up,-.018)
+            for(let j=0;j<3;j++){
+              const angle=q+j*2.09
+              blade(calyx,calyx.clone().add(radial(angle,.009,-.013)),angle,.003,.002,0x48291d,1)
+            }
           }
         }
       }
@@ -121,28 +134,38 @@ function nursery(){
     }
   }
   const roses=finish()
-  // Flattened sprays of evergreen juniper. A little snow lies across
-  // each overlapping fan while the lower needles remain dark.
-  for(let i=0;i<11;i++){
-    const a=i*2.4,radius=.69-i*.046,u=.17+i*.03,t=a+.114*r()
-    const centre=radial(a,.028,-.043),tip=radial(t,radius,u+.092*r())
-    twig(centre,tip,.035,.015,0x4d5231)
-    for(let k=1;k<=4;k++){
-      const mid=centre.clone().lerp(tip,.66+.055*k)
+  // Scale-like juniper foliage. A common arch carries pairs of tips.
+  // Snow catches the upper side of a fan, with green showing underneath.
+  for(let i=0;i<12;i++){
+    const a=i*2.4,radius=.69-i*.049,u=.17+i*.031,t=a+.19*r()
+    const centre=radial(a,.028,-.043),tip=radial(t,radius,u+.083*r())
+    twig(centre,tip,.032,.007,0x514736)
+    const iced=r()<.62
+    for(let k=1;k<=5;k++){
+      const mid=centre.clone().lerp(tip,.4+.12*k)
       for(const side of [-1,1]){
-        const angle=t+side*(1.51-.21*k)
-        const dest=mid.clone().add(radial(angle,.233-k*.016,.081+.076*r()))
-        const tone=[0x274838,0x36503e,0x52613c,0x355847][(k+i)%4]
-        blade(mid,dest,angle,.052,.039,tone,3)
-        for(let j=0;j<2;j++){
-          const f=dest.clone().lerp(mid,.47),q=angle+(j-.5)*.89
-          blade(f,f.clone().add(radial(q,.11,.057+r()*.058)),q,.014,.009,j===1&&i%3?0xb6d0d4:tone,2)
+        const angle=t+side*(1.56-.214*k+.3*r())
+        const dest=mid.clone().add(radial(angle,.266-k*.023,.066+.09*r()))
+        const tone=[0x2d453c,0x36503e,0x526451,0x345449][(k+i)%4]
+        const snow=iced&&k>1&&r()<.78
+        blade(mid,dest,angle,.032,.03,tone,4)
+        for(let j=1;j<=7;j++){
+          const f=mid.clone().lerp(dest,j/9)
+          f.y+=.016*j*(9-j)/11
+          const q=angle+(j%2?1:-1)*(1.23-.113*j)
+          const tuft=f.clone().add(radial(q,.083+.06*r(),.033+r()*.058))
+          blade(f,tuft,q,.016,.012,tone,2)
+          for(const s of [-1,1]){
+            const b=q+s*.43,edge=tuft.clone().add(radial(b,.043,.021+r()*.029))
+            blade(f.clone().lerp(tuft,.66),edge,b,.01,.009,snow&&r()<.4?0xc4d7e2:tone,1)
+          }
+        }
+        if(snow){
+          const pad=mid.clone().lerp(dest,.72)
+          pad.y+=.068
+          bead(pad,.069+r()*.021,.034+r()*.014,.067+r()*.031,0xaabfce,true,6)
         }
       }
-    }
-    if(i%4!==1){
-      const top=tip.clone().add(radial(t,.019,.135))
-      bead(top,.134+.06*r(),.064+.068*r(),.167+.04*r(),0xbdcede,true,7)
     }
   }
   return [grasses,roses,finish()]

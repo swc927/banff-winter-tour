@@ -124,7 +124,7 @@ async function makeWorld(train){
   const lamps=farmLight(scene,settlement,train,uniforms)
   const primed=renderer.compileAsync(scene,camera)
   await stage(train,'Growing the forest')
-  const holdings=addFields(scene,train)
+  const holdings=addFields(scene,train,spruce.foliage)
   const portraits=subjects(settlement)
   if(train===initial){
     renderer.initTexture(grain)

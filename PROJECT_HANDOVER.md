@@ -1,8 +1,14 @@
 # Project handover
 
-Continue Banff Winter version 2.3.0 on `main` in [swc927/banff-winter-tour](https://github.com/swc927/banff-winter-tour).
+Continue Banff Winter version 2.4.0 on `main` in [swc927/banff-winter-tour](https://github.com/swc927/banff-winter-tour).
 
-[Version 2.3.0](https://github.com/swc927/banff-winter-tour/releases/tag/v2.3.0) distributes four standalone files through GitHub Releases. Attach `dist/Banff-Farmland.html`, `dist/Banff-Homestead.html` and `dist/Banff-Fields.html` as built and `dist/Banff.html` as `Banff-Winter.html`. All four play offline.
+[Version 2.4.0](https://github.com/swc927/banff-winter-tour/releases/tag/v2.4.0) distributes four standalone files through GitHub Releases. Attach `dist/Banff-Farmland.html`, `dist/Banff-Homestead.html` and `dist/Banff-Fields.html` as built and `dist/Banff.html` as `Banff-Winter.html`. All four play offline.
+
+## Winter trees
+
+* `src/conifers.js` builds eight evergreen forms with tapered trunks, snapped stubs, drooping forks and irregular pillows of snow. `tools/sprays.js` samples the three [woodland maps](PHOTO_CREDITS.md) to make branch sprays, bark and uncovered tips. `tools/spruce.mjs` renders the eight distance views into the shared atlas. For a tree-only rebuild run `node tools/spruce.mjs`, `node tools/shade.mjs` and `npm run build` in that order.
+* `src/forest.js` blends each mesh into its silhouette over 24–32 m at the lake and 26–34 m along the railway. They share the root, wind phase and camera centre even in a reflection. Keep the fade radius in a uniform for the shared material. A literal inside the shader callback let the first valley set both distances. `node tools/check-order.mjs` guards against that regression.
+* `src/borders.js` and `src/crowns.js` add fine limbs, markings and moving leaves to field windbreaks using one generated sheet of 16 silhouettes. `src/hedges.js` builds the yard shrubs. `src/orchard-wood.js` routes four shapes of apple tree to the original fruit locations. The orchard, saved picks and crate still use the same slot numbers.
 
 ## Harvest by hand
 
@@ -63,7 +69,7 @@ Continue Banff Winter version 2.3.0 on `main` in [swc927/banff-winter-tour](http
 
 * `src/sculpt.js` builds joint meshes. `src/farmers.js` sets the boots at fixed contact points, then solves the knees and elbows from body position, foot placement and tool grips. A loaded pail swings and settles through a turn. The second worker reaches, scoops and spreads hay. `src/portrait.js` models the face and headwear, then shades eyelids, irises, brows, stubble, cheeks and knit fabric. Eye movements, blinks, a slight jaw opening and loose hair respond to the action.
 * `src/mounts.js` deforms the horse and cow legs as weight shifts. Their coats stay attached to the resting anatomy, and chewing, ear flicks, breathing and tail movements have independent timing. `src/stock.js` provides the collie’s walk, pauses and sniffing and the ewes’ feeding motion. Each fleece is a continuous surface with irregular curls. `src/pelts.js` fixes the direction of the fur in local coordinates and draws the eye reflections. Both coat palettes are registered in a fixed order to resolve overlaps at a joint consistently.
-* `tools/bake.mjs` generates the train, parking area, houses, tree meshes and animal and human parts in Node. The parking model reads the same elevation pixels with pngjs. Duplicate typed arrays share offsets and the remaining bytes are gzip compressed. `src/packed.js` inflates each section once with DecompressionStream. Raw input is released on success. Joint transforms and leg deformation remain live. Each standalone file is 33.36 MiB, compared with 33.31 MiB in 2.0.0. The tree counts and drawing resolutions are unchanged. The four neighbouring herds reuse eleven sets of geometry. One animal is prepared per idle callback after the second scene has loaded. Visiting a pen immediately finishes its herd on demand. Their animation runs within 112 metres or during a direct visit.
+* `tools/bake.mjs` generates the train, parking area, houses, tree meshes and animal and human parts in Node. The parking model reads the same elevation pixels with pngjs. Duplicate typed arrays share offsets and the remaining bytes are gzip compressed. `src/packed.js` inflates each section once with DecompressionStream. Raw input is released on success. Joint transforms and leg deformation remain live. The tree counts and drawing resolutions are unchanged. The four neighbouring herds reuse eleven sets of geometry. One animal is prepared per idle callback after the second scene has loaded. Visiting a pen immediately finishes its herd on demand. Their animation runs within 112 metres or during a direct visit.
 * The build emits the elevation tiles first. `src/dispatch.js` starts the requested survey while the browser reads the rest of the file. `src/background.js` runs `src/survey.js` in two workers on systems reporting six or more logical processors. One builds the terrain and one places the trees. Other devices use one worker and keep just one temporary elevation pair. A local path handles browsers without worker canvas support. The conifer atlas begins decoding while the browser reads the model payload. The renderer uploads textures and starts linking shaders in parallel. Only after the initial frame is drawn does the viewer start preparing the other world. A switch shares any work in progress and both worlds remain cached.
 * Use `?view=rail` to start with the train. Use `?frame=1` only for scripted captures. `window.frameAt` takes scene, action time, evening strength, snow, farm toggle, wind, camera time, site index (0–2 for farms, 0–11 for crops), subject number (0 for the wide view), walking destination and eye mode. Set the eye mode to `true` for first person or choose `'crops'`, `'kitchen'` or `'stalls'` for a scripted glance at that feature. `tools/shots.mjs` lists the 42 film shots. The 3D viewer has no service worker, network requirement or remote analytics.
 
@@ -88,6 +94,8 @@ Regenerate the canopy maps alone with `node tools/shade.mjs` after changing sun 
 The slope and shelter maps contain synthetic detail derived from the committed terrain fields. Regenerating the surface photography is unnecessary. The four committed Poly Haven colour and normal textures were converted with `cwebp -q 93` from the 1K JPEG assets credited in [REFERENCES.md](REFERENCES.md).
 
 ## Verification
+
+* `node tools/check-trees.mjs` verifies all eight evergreen meshes (44,470 triangles combined), surface coordinates, normals, 801 lake and 818 railway windbreak trees and shrubs, 19 apple positions and the crate. Compare the sunflower aisle, Frost Orchard, the lake shore and the train route at matching camera times when changing the atlas.
 
 * `node tools/check-picking.mjs` checks planting slots and removal at different distances, including vine contact, cancellation and regrowth. `node tools/check-reap.mjs` checks 16 crop grips, 40 raised-bed approaches, blade travel, two-hand alignment and interrupted actions. `node tools/check-photo.mjs` checks the 24 source digests and the UV tile of each mapped vertex in the field, greenhouse and hand models. `node tools/check-produce.mjs` checks packed positions, normals, UVs and triangle indices.
 
@@ -120,25 +128,23 @@ npm test
 
 ### Timing comparison
 
-The 2.3 build spreads photo uploads across idle callbacks after the first scene is visible. The game reuses the main renderer to examine produce. A standalone edition is 37.74 MiB including the 24 source photos and the three handheld scans.
+The 2.4 build shares one evergreen atlas across the two valleys and packs conifer normals as signed 16-bit components. Each standalone file is 37.63 MiB, down from 37.74 MiB in 2.3. The three woodland source maps are only needed to rebuild the atlas.
 
 Run `node tools/compare.mjs dist/Banff-Fields.html path/to/previous-fields.html 5` and repeat with `dist/Banff.html` and the previous lake edition. This local test alternates order, uses fresh Chrome contexts on the same Mac at 1280 × 720 with reduced motion, and measures navigation or click to the full scene's `data-ready` signal. The first pair is shown separately. The normal switch follows a one-second hold and a screenshot.
 
-| Local time in ms | 2.2 first pair | 2.3 first pair | 2.2 median of 5 | 2.3 median of 5 |
+| Local time in ms | 2.3 first pair | 2.4 first pair | 2.3 median of 5 | 2.4 median of 5 |
 | --- | ---: | ---: | ---: | ---: |
-| Open fields | 724 | 696 | 724 | 769 |
-| Fields to train | 293 | 98 | 137 | 116 |
-| Open lake | 739 | 712 | 739 | 712 |
-| Lake to train | 124 | 121 | 124 | 121 |
-| Return to lake | 27 | 31 | 26 | 25 |
-| Return to train | 15 | 14 | 15 | 15 |
+| Open fields | 651 | 648 | 598 | 628 |
+| Fields to train | 164 | 104 | 88 | 91 |
+| Open lake | 622 | 642 | 610 | 632 |
+| Lake to train | 96 | 99 | 97 | 99 |
+| Return to lake | 26 | 21 | 22 | 22 |
+| Return to train | 14 | 15 | 15 | 15 |
 
-A separate train-first run reached the railway in 739 ms and switched immediately to the lake in 333 ms. A fresh lake launch took 695 ms and an immediate switch to the railway took 334 ms. Entering the farm took 122 and 129 ms in those runs. First portrait took 48 and 40 ms to the second animation frame.
+A separate train-first run reached the railway in 724 ms and switched immediately to the lake in 314 ms. A fresh lake launch took 677 ms and an immediate switch to the railway took 325 ms. Entering the farm took 100 and 124 ms in those runs. First portrait took 34 and 20 ms to the second animation frame.
 
-For the on-foot edition the first visit took 5975 ms and the median of five visits was 767 ms. Homestead took 1569 and 830 ms respectively. These measure two animation frames after controls appeared. On four-second walks after a 1.4-second settling interval, 95th percentile frame intervals were 16.7 ms at the lake and 16.8 ms by the railway. This comparison excludes downloading the files. Small differences on one computer do not establish a speedup on other devices.
-
-In the on-foot test, the 5,975 ms first launch was an outlier. Five further launches, each with a fresh Chrome process and alternating between versions, took 861, 836, 817, 834 and 840 ms in 2.3 (median 836 ms) and 1,080, 869, 866, 843 and 964 ms in 2.2 (median 869 ms). The long delay did not repeat. Its cause is unknown.
+For the on-foot edition the first visit took 822 ms and the median of five visits was 780 ms. Homestead took 884 and 852 ms respectively. These measure two animation frames after controls appeared. On four-second walks after a 1.4-second settling interval, 95th percentile frame intervals were 16.8 ms at the lake and 16.8 ms by the railway. This comparison excludes downloading the files. Small differences on one computer do not establish a speedup on other devices.
 
 ## Limits and next actions
 
-The foreground river, railway, farms and mixed harvest season are invented. The distant planting pattern is a shader effect and individual plants become visible as you approach. Faces, winter clothes, hair and coats are procedurally modelled and still look stylised at close range. The new herds feed and shift in place. The farmers follow the same two routines at both main yards. The train approach resets after each pass. Ice and glass use intermittently refreshed reflection targets. Free flight can pass through objects. On foot, approximate collision volumes keep the visitor in the graded areas and out of furniture. Walkable interiors cover the main aisles and kitchen passage. The small cottage, neighbouring farm buildings and upper storeys are exterior scenery. Doors stay open. Planting and watering cover a section or bed. Harvesting is per plant, clump or fruit. Dense leaves can obscure the gloves. Yard feeding is per group. The distant map jumps between sites, while the local walking controls stay within the graded blocks and farm boundaries. Kitchen furniture is scenic. The neighbours gesture at fixed positions. The frosted panes inside the kitchen diffuse the light. Cached reflections omit the visitor. The price of quicker switching is holding both worlds in memory. Test peak memory and frame pacing on physical phones before making claims about phone performance. The viewer runs offline and requires no deployment.
+The trees are procedural approximations of mixed alpine stands. Distant trees use a single rendered angle per form and the field crowns use layered cutouts. The foreground river, railway, farms and mixed harvest season are invented. The distant planting pattern is a shader effect and individual plants become visible as you approach. Faces, winter clothes, hair and coats are procedurally modelled and still look stylised at close range. The new herds feed and shift in place. The farmers follow the same two routines at both main yards. The train approach resets after each pass. Ice and glass use intermittently refreshed reflection targets. Free flight can pass through objects. On foot, approximate collision volumes keep the visitor in the graded areas and out of furniture. Walkable interiors cover the main aisles and kitchen passage. The small cottage, neighbouring farm buildings and upper storeys are exterior scenery. Doors stay open. Planting and watering cover a section or bed. Harvesting is per plant, clump or fruit. Dense leaves can obscure the gloves. Yard feeding is per group. The distant map jumps between sites, while the local walking controls stay within the graded blocks and farm boundaries. Kitchen furniture is scenic. The neighbours gesture at fixed positions. The frosted panes inside the kitchen diffuse the light. Cached reflections omit the visitor. The price of quicker switching is holding both worlds in memory. Test peak memory and frame pacing on physical phones before making claims about phone performance. The viewer runs offline and requires no deployment.

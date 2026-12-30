@@ -1,4 +1,15 @@
-# Crop photographs and surface maps
+# Tree and crop photographs and surface maps
+
+## Woodland materials
+
+The three 1024 px maps in `art/woodland/` come from Poly Haven under [CC0](https://polyhaven.com/license). The branch structure, distant silhouettes and snow are generated for the game.
+
+| Source | Creator | Use |
+| --- | --- | --- |
+| [Pine Bark](https://polyhaven.com/a/pine_bark) | Dimitrios Savva | `pine_bark_diff.webp` supplies the trunk surface and some of the bark texture on orchard wood. |
+| [Pine Tree 01](https://polyhaven.com/a/pine_tree_01) | Photography by Rob Tuytel, modelling by Rico Cilliers | `pine_tree_01_twig_diff.webp` and `pine_tree_01_twig_alpha.webp` provide the colour and outline of needle sprays. |
+
+For each of these three files the source was the matching `_1k.jpg`, converted with `cwebp -quiet -metadata none -q 94 NAME_1k.jpg -o art/woodland/NAME.webp`. The [atlas builder](tools/sprays.js) samples these locally. The standalone game loads the finished atlas from its own file. Leaves and twigs in the field hedges use generated shapes.
 
 ## Field, garden and orchard photographs
 

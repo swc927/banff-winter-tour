@@ -12,13 +12,27 @@ const bendGLSL=`
     return height*wind*y*y*vec2(sweep,crosswind-.22*sweep);
   }`
 
-function sway(material,uniforms){
+// Complementary, screen-space coverage at the transition. Both the
+// portrait and the mesh use the same centre in the reflected camera.
+const dissolve=`
+  varying float meshWeight;
+  float stipple(){
+    return fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+  }
+`
+function sway(material,uniforms,cameraCentre,radius){
   material.onBeforeCompile=s=>{
     for(const k of ['time','wind','drift'])s.uniforms[k]=uniforms[k]
-    s.vertexShader=bendGLSL+'\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    s.uniforms.cameraCentre=cameraCentre
+    // Three caches this program across worlds. Keep the valley-specific
+    // fade distance in the material, so either valley can compile first.
+    s.uniforms.crownRadius={value:radius}
+    s.vertexShader='varying float meshWeight; uniform vec3 cameraCentre; uniform float crownRadius;\n'+bendGLSL+'\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vec3 root=instanceMatrix[3].xyz;
       float height=length(instanceMatrix[1].xyz);
+      float distanceToCrown=distance(root+vec3(0.,.56*height,0.),cameraCentre);
+      meshWeight=1.-smoothstep(crownRadius-8.,crownRadius,distanceToCrown);
       vec2 movement=crownBend(root.xz,max(0.,position.y),height);
       // Additional load-dependent movement near the ends of boughs.
       float freeEnd=smoothstep(.013,.145,length(position.xz));
@@ -29,19 +43,26 @@ function sway(material,uniforms){
       vec3 ex=instanceMatrix[0].xyz,ey=instanceMatrix[1].xyz,ez=instanceMatrix[2].xyz;
       transformed+=vec3(dot(ex,delta)/dot(ex,ex),dot(ey,delta)/dot(ey,ey),dot(ez,delta)/dot(ez,ez));
     `)
+    // Let the depth pass keep a continuous canopy over the baked shadow.
+    if(!material.isMeshDepthMaterial){
+      s.fragmentShader=dissolve+s.fragmentShader.replace('#include <alphatest_fragment>',`
+        #include <alphatest_fragment>
+        if(meshWeight<1.&&stipple()>=meshWeight)discard;
+      `)
+    }
   }
   return material
 }
 
 export function plant(scene,shape,spruce,uniforms,rail) {
   const {shade,groups,cells,near}=shape.forest
-  const common={map:spruce.foliage,alphaTest:.35,side:T.DoubleSide}
-  const solid=sway(new T.MeshLambertMaterial({...common,vertexColors:true}),uniforms)
-  const depth=sway(new T.MeshDepthMaterial({...common,depthPacking:T.RGBADepthPacking}),uniforms)
-  const detailed=[]
-  const radius=rail?32:29
-  const counts=groups.map(()=>0)
+  const radius=rail?34:32
   const cameraCentre={value:new T.Vector3(1e5,1e5,1e5)}
+  const common={map:spruce.foliage,alphaTest:.35,side:T.DoubleSide}
+  const solid=sway(new T.MeshLambertMaterial({...common,vertexColors:true}),uniforms,cameraCentre,radius)
+  const depth=sway(new T.MeshDepthMaterial({...common,depthPacking:T.RGBADepthPacking}),uniforms,cameraCentre,radius)
+  const detailed=[]
+  const counts=groups.map(()=>0)
   const plate=new T.PlaneGeometry(.5,1,1,2).translate(0,.5,0)
   groups.forEach((rows,k)=>{
     const mesh=new T.InstancedMesh(spruce.near[k],solid,128)
@@ -63,6 +84,7 @@ export function plant(scene,shape,spruce,uniforms,rail) {
         #include <common>
         #include <logdepthbuf_pars_vertex>
         ${bendGLSL}
+        varying float meshWeight;
         attribute vec4 instance; attribute vec3 variation;
         varying vec4 vInfo; varying vec2 t;
         varying vec2 solar;
@@ -72,13 +94,18 @@ export function plant(scene,shape,spruce,uniforms,rail) {
           vec3 cd=p-cameraPosition;
           float d=max(.01,length(cd));
           float r=distance(vec3(p.x,p.y+instance.w*.56,p.z),cameraCentre);
-          if(r<${radius.toFixed(1)}){gl_Position=vec4(2.,2.,2.,1.);return;}
+          meshWeight=1.-smoothstep(${radius-8}.0,${radius}.0,r);
+          if(r<${radius-8}.0){gl_Position=vec4(2.,2.,2.,1.);return;}
           float w=instance.w;
           vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
           // The ice camera is inverted. Keep the crown front-facing and
           // the sunward side consistent through the reflected view.
           if(viewMatrix[1][1]<0.)right=-right;
-          p+=right*position.x*w*variation.z;
+          // Break up repeated outlines in dense stands. A small lean and
+          // offset at the shoulder disappear below the live crown.
+          float lean=.032*sin(variation.y*3.72);
+          float shoulder=.10*cos(variation.y*7.3)*(1.-abs(position.y*2.-1.));
+          p+=right*w*(position.x*variation.z*(1.+shoulder)+lean*position.y);
           p.xz+=crownBend(instance.xz,position.y,w);
           p.y+=position.y*w;
           vec3 up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
@@ -92,11 +119,13 @@ export function plant(scene,shape,spruce,uniforms,rail) {
       fragmentShader:`
         #include <common>
         #include <logdepthbuf_pars_fragment>
+        ${dissolve}
         uniform sampler2D spruceMap;
         uniform float dusk;
         varying vec4 vInfo; varying vec2 t, solar;
         void main(){
           vec4 tex=texture2D(spruceMap,t);
+          if(meshWeight>0.&&stipple()<meshWeight)discard;
           if(tex.a<.30-.19*smoothstep(120.,960.,vInfo.y))discard;
           #include <logdepthbuf_fragment>
           vec3 c=sqrt(max(tex.rgb,vec3(.0)));
@@ -124,7 +153,7 @@ export function plant(scene,shape,spruce,uniforms,rail) {
   })
   const dummy=new T.Object3D(),color=new T.Color()
   function update(pos){
-    if(pos.distanceToSquared(cameraCentre.value)<.64)return
+    if(pos.distanceToSquared(cameraCentre.value)<.09)return
     cameraCentre.value.copy(pos)
     counts.fill(0)
     const cx=Math.floor(pos.x/48),cz=Math.floor(pos.z/48)

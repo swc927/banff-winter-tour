@@ -39,7 +39,7 @@ function stock(group,row){
   if(!library)templates.set(key,built)
   return update
 }
-export function addFields(scene,rail){
+export function addFields(scene,rail,foliage){
   return fields[+rail].map(site=>{
     const town=new T.Group()
     town.name=site.name
@@ -47,7 +47,7 @@ export function addFields(scene,rail){
     scene.add(town)
     const detail=new T.Group()
     town.add(detail)
-    const light=buildings(town,site.id,site),acts=[]
+    const light=buildings(town,site.id,site,foliage),acts=[]
     // Build each type only on first approach or during an idle callback.
     // Subsequent individuals reuse the vertex buffers with independent joints.
     const rows=herd[site.id]

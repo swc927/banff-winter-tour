@@ -3,7 +3,7 @@ import * as T from 'three'
 // Each section is independently inflated and cached. All arrays view the
 // decoded buffer directly. Only meshes belonging to a visited world reach GL.
 const pending=new Map()
-const arrayTypes={Float32Array,Uint32Array,Uint16Array,Uint8Array}
+const arrayTypes={Float32Array,Int16Array,Uint32Array,Uint16Array,Uint8Array}
 async function inflate([index,base64]){
   const packed=Uint8Array.fromBase64?Uint8Array.fromBase64(base64):fromString(atob(base64))
   const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))

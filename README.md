@@ -1,12 +1,22 @@
-# Banff Winter · Harvest by hand
+# Banff Winter · Winter trees
 
-[Start on foot](https://github.com/swc927/banff-winter-tour/releases/download/v2.3.0/Banff-Farmland.html) · [Play Homestead](https://github.com/swc927/banff-winter-tour/releases/download/v2.3.0/Banff-Homestead.html) · [Fly over the fields](https://github.com/swc927/banff-winter-tour/releases/download/v2.3.0/Banff-Fields.html) · [Start over the lake](https://github.com/swc927/banff-winter-tour/releases/download/v2.3.0/Banff-Winter.html)
+[Start on foot](https://github.com/swc927/banff-winter-tour/releases/download/v2.4.0/Banff-Farmland.html) · [Play Homestead](https://github.com/swc927/banff-winter-tour/releases/download/v2.4.0/Banff-Homestead.html) · [Fly over the fields](https://github.com/swc927/banff-winter-tour/releases/download/v2.4.0/Banff-Fields.html) · [Start over the lake](https://github.com/swc927/banff-winter-tour/releases/download/v2.4.0/Banff-Winter.html)
 
 Download **one** HTML file and open it in Chrome. Every edition contains both valleys and the same offline game. **Banff-Farmland** starts you on foot beside the sunflowers. From Homestead choose **Fields**. On a tour choose **Walk rows** or **Walk**, then **Tend** or E.
 
-![The farmer carries a pumpkin to the basket in Bow Valley](docs/harvest.jpg)
+![Snow on the trees above the train in Bow Valley](docs/bow-forest.jpg)
+
+## See the trees
+
+In **Banff-Farmland**, look right from the sunflower aisle to see the field windbreak. Open **Map → Go to railway → Frost Orchard** and walk up to an apple tree. Look for the short twigs carrying each apple and the snow caught on top of the forks. Choose **Tours → Train** to follow the line through the forest.
+
+![Fruit spurs and snow in the orchard beside the red barn](docs/frost-orchard.jpg)
+
+Eight evergreen shapes share [photographic bark and needle textures](PHOTO_CREDITS.md). Nearby boughs flex in the wind. Distant stands use silhouettes rendered from the same models. Both valleys still run entirely offline.
 
 ## Work a field
+
+![The farmer carries a pumpkin to the basket in Bow Valley](docs/harvest.jpg)
 
 1. Use WASD or the joystick to walk. Drag to turn, press V to change perspective and choose **Inspect** to examine the leaves. The action follows your position. Between two beds choose **Other side** or press X to change targets.
 2. Press **E** or **Pick one**. Watch the hands grip, loosen and lift a single crop into the basket. Move away before it comes free to cancel. **Keep picking** repeats the action in this section or bed until you walk away, choose **Stop** or finish picking. An item already lifted stays collected.
@@ -144,6 +154,7 @@ The large landforms use real elevation samples. The route, rail equipment, farms
 ## Verify and export
 
 ```sh
+node tools/check-trees.mjs
 node tools/check-picking.mjs
 node tools/check-reap.mjs
 node tools/check-photo.mjs

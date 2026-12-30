@@ -2,138 +2,15 @@
 // every picking aisle, including the less prominent plots between stops.
 import * as T from 'three'
 import {randomSource} from './elevation.js'
+import {crown,foliage} from './crowns.js'
 
 const {PI,sin,cos,abs,hypot}=Math
-const vec=(x,y,z)=>new T.Vector3(x,y,z)
-const circle=PI*2,unit=new T.IcosahedronGeometry(1).attributes.position
-
-function crown(kind){
-  const r=randomSource(7466+kind*719)
-  const points=[],colours=[],tips=[],soft=[]
-  const bush=kind===3,narrow=kind===1,larch=kind===2
-  const colour=new T.Color()
-  const tip=(p,c,k,leaf=0)=>{
-    points.push(...p.toArray())
-    colour.set(c).multiplyScalar(k)
-    colours.push(...colour.toArray())
-    tips.push(leaf)
-  }
-  function staff(a,b,base,end){
-    const axis=b.clone().sub(a).normalize()
-    const x=vec(1,0,0).cross(axis).normalize(),z=axis.clone().cross(x)
-    const point=(p,k,i)=>p.clone().addScaledVector(x,k*cos(i*PI*.5)).addScaledVector(z,k*sin(i*PI*.5))
-    for(let i=0;i<4;i++){
-      const f=point(a,base,i),g=point(a,base,i+1)
-      const h=point(b,end,i+1),j=point(b,end,i)
-      const bark=i===2?0x645449:0x514132
-      for(const v of [f,g,h,f,h,j])tip(v,bark,v.y>.3?1:.72)
-    }
-  }
-  // Each branch ends in an irregular closed cluster and a spray of
-  // outward-pointing leaves. Interior shadow is part of the cluster.
-  function bough(p,w,h,d,k){
-    const yaw=circle*r(),dx=cos(yaw),dz=sin(yaw)
-    const v=new T.Vector3(),tint=0xfffef6
-    for(let j=0;j<unit.count;j++){
-      v.fromBufferAttribute(unit,j)
-      const shape=1+.15*sin(5*v.x+9*v.z+2.8*yaw)+.092*cos(9*v.y+yaw)
-      const x=v.x*w*shape,z=v.z*d*shape
-      const q=vec(p.x+dx*x+dz*z,p.y+h*shape*v.y,p.z+dx*z-dz*x)
-      soft.push([tips.length,v.x,v.y,v.z])
-      tip(q,tint,k*(.75+.38*v.y)*(.75+.25*q.y),1)
-    }
-    for(let i=0;i<6;i++){
-      const a=i*2.4+yaw,t=r()*.94-.47
-      const end=vec(w*cos(a),h*t,d*sin(a)),side=vec(-w*sin(a),.57*h,d*cos(a))
-      const q=p.clone().addScaledVector(end,.49)
-      tip(q.clone().addScaledVector(side,.39),tint,k*.78,1)
-      tip(p.clone().addScaledVector(end,1.16+r()*.27),tint,k*(.97+r()*.26),1)
-      tip(q.clone().addScaledVector(side,-.34),tint,k*.49,1)
-    }
-  }
-  if(!bush){
-    staff(vec(0,-.065,0),vec(.008,.892,-.014),larch?.018:.023,.004)
-    const count=larch?10:8
-    for(let i=0;i<count;i++){
-      const t=i/(count-1),a=i*2.397+.53*r()
-      const f=larch?.17*(1-t*.89):narrow?.094-.051*t:.147*(1-t*t)+.027
-      const radius=f*(.74+.44*r()),baseline=(larch?.21:.31)+t*(larch?.66:.5)
-      const end=vec(radius*cos(a),baseline+(larch?.04:.086)+.06*r(),radius*sin(a))
-      staff(vec(.005,baseline-.052,-.004),end,.011,.003)
-      const w=larch?.122*(1-.62*t):(narrow?.114:.165)*(.83+.23*r())
-      bough(end,w,larch?.102:narrow?.182:.138,w*.94,.81+.37*r())
-    }
-    bough(vec(.012,.912,0),narrow?.077:.105,.13,.092,1.23)
-  }else{
-    for(let i=0;i<5;i++){
-      const a=i*2.38,p=vec(.39*cos(a),.42+.23*r(),.35*sin(a))
-      staff(vec(0,-.096,0),p,.046,.013)
-      bough(p,.403,.379,.367,.72+.45*r())
-      for(let j=0;j<2;j++){
-        const v=p.clone().add(vec(.376*cos(a+j*.36),.115+.062*cos(j*4),.338*sin(a+j*.36)))
-        const w=.041
-        const q=v.clone().add(vec(w,0,-w)),b=v.clone().add(vec(0,.079,.027))
-        const c=v.clone().add(vec(-w,.005,-w)),d=v.clone().add(vec(.02,0,.048))
-        for(const pt of [q,c,b,c,d,b,d,q,b])tip(pt,0xd7401f,1.35)
-      }
-    }
-  }
-  const g=new T.BufferGeometry()
-  g.setAttribute('position',new T.Float32BufferAttribute(points,3))
-  g.setAttribute('color',new T.Float32BufferAttribute(colours,3))
-  g.setAttribute('foliage',new T.Float32BufferAttribute(tips,1))
-  g.computeVertexNormals()
-  for(const [i,x,y,z] of soft)g.attributes.normal.setXYZ(i,x,y,z)
-  return g
-}
-
-let shapes,texture
-function leaves(u){
-  if(!texture){
-    const r=randomSource(812),data=new Uint8Array(128*128)
-    for(let i=0;i<data.length;i++)data[i]=255*r()
-    texture=new T.DataTexture(data,128,128,T.RedFormat)
-    texture.wrapS=texture.wrapT=T.RepeatWrapping
-    texture.generateMipmaps=true
-    texture.minFilter=T.LinearMipmapLinearFilter
-    texture.magFilter=T.LinearFilter
-    texture.needsUpdate=true
-  }
-  const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
-  mat.onBeforeCompile=s=>{
-    s.uniforms.breeze=u.wind||{value:0}
-    s.uniforms.clock=u.time||{value:0}
-    s.uniforms.speckle={value:texture}
-    const link='varying float outerLeaf; varying vec2 sampleAt;\n'
-    s.vertexShader=link+'attribute float foliage; uniform float breeze,clock;\n'+
-      s.vertexShader.replace('#include <color_vertex>',`
-        #include <color_vertex>
-        if(foliage<.5) vColor.xyz=color.xyz;
-      `).replace('#include <begin_vertex>',`
-        #include <begin_vertex>
-        outerLeaf=foliage;
-        vec3 pt=(instanceMatrix*vec4(position,1.)).xyz;
-        sampleAt=(pt.xy+pt.z*vec2(.49,.824))*.202;
-        float phase=clock*1.66+dot(instanceMatrix[3].xz,vec2(.31,.129));
-        transformed.x+=.017*breeze*position.y*position.y*sin(phase);
-      `)
-    s.fragmentShader=link+'uniform sampler2D speckle;\n'+
-      s.fragmentShader.replace('#include <color_fragment>',`
-        #include <color_fragment>
-        float grain=texture2D(speckle,sampleAt).r;
-        float clump=texture2D(speckle,sampleAt*.181).r;
-        if(outerLeaf>.5){
-          if(grain+.37*clump<.49)discard;
-          diffuseColor.rgb*=.057+grain*1.39+clump*.596;
-        }
-      `)
-  }
-  return mat
-}
+const circle=PI*2
+let shapes
 
 const palette=[
-  [0x805027,0xad652b,0x9b4522,0x616036,0x526236,0x9c8a33],
-  [0xc68c27,0xe5b74e,0xab982d,0x899036,0x6f7726],
+  [0x916336,0xa97537,0x9c4f28,0x77623a,0x6c723f,0x94803e],
+  [0xc68c27,0xd6a846,0xab923d,0x99883c,0x978144],
   [0xb08a31,0x456342,0x345445,0x47622c,0x955d21],
   [0x798534,0x73772c,0x43572a,0x8d6236,0x536534]
 ]
@@ -203,12 +80,13 @@ export function fieldBorders(group,estate,ground,u={}){
   fringe(h-1.61,b,0,1,t-b,.67)
   fringe(l,t-1.56,1,0,h-l,.63)
   shapes??=palette.map((_,i)=>crown(i))
-  const material=leaves(u),o=new T.Object3D()
+  const {material,depth}=foliage(u),o=new T.Object3D()
   const names=['Maples','Aspens','Larches','Berry shrubs']
   for(const [kind,items] of batches.entries()){
     if(!items.length)continue
     const mesh=new T.InstancedMesh(shapes[kind],material,items.length)
     mesh.name=names[kind]
+    mesh.customDepthMaterial=depth
     items.forEach(({x,y,z,h,w,c,a,br},i)=>{
       o.position.set(x,y,z)
       o.scale.set(w,h,w)

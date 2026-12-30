@@ -3,13 +3,14 @@
 import * as T from 'three'
 import {timberGrain} from './farm.js'
 import {randomSource} from './elevation.js'
+import {orchardWood} from './orchard-wood.js'
 import {contact} from './sculpt.js'
 const boxGeo=new T.BoxGeometry(),tubeGeo=new T.CylinderGeometry(1,1,1,20)
 const eggGeo=new T.SphereGeometry(1,12,8)
 const up=new T.Vector3(0,1,0),sides=[-1,1],tau=Math.PI*2
 const snow=0xeef6ff,wood=0x9c714d,iron=0x42444a,pine=0x58362a,bone=0xf2e6c8
 let grain
-export function buildings(group,id,site){
+export function buildings(group,id,site,foliage){
   const r=randomSource(site.z*91+487),shades=contact(group)
   // A separate random stream keeps the orchard, roof caps and fixtures
   // in the same places when we add boards, hay or bedding.
@@ -309,24 +310,15 @@ export function buildings(group,id,site){
     bedding(x,.117,z+d*.46,w*.87,.526,260,.86)
     shades.patch(x,z,w*1.5,d,.46)
   }
+  const roots=[]
   function appleTree(x,z){
-    // Low fruit is within reach. Higher fruit stays on the canopy.
-    const sign=x>10?-1:1
-    stem([x+.09,1.17,z],[x+.79*sign,1.63,z],.027,0x493226)
-    stem([x+.79*sign,1.63,z],[x+.79*sign,1.54,z],.006,0x553d25)
-    group.userData.apples.push([x+.79*sign,1.49,z])
-    function limb(ax,ay,az,heading,len,level){
-      const end=[ax+len*Math.cos(heading),ay+len*(level===3?.617:.87+r()*.9),az+len*Math.sin(heading)]
-      const thickness=[.015,.033,.057,.094][level]
-      stem([ax,ay,az],end,thickness,0x4d3529)
-      if(level>0){
-        stem([ax,ay+thickness,az],[end[0],end[1]+thickness,end[2]],thickness*.48,snow)
-        for(const s of sides)limb(...end,heading+s*(.31+r()*.92),len*(.52+r()*.218),level-1)
-      }else if(r()<.24)cap(end[0],end[1]-.034,end[2],.044,.051,.045,0xa43b21)
-    }
-    stem([x,0,z],[x+.107,1.21,z],.162,pine)
-    for(let n=0;n<5;n++)limb(x+.107,1.185,z,n*tau/5+r()*.5,.79+r()*.383,3)
-    cap(x,0,z,.69,.17,.63,snow)
+    roots.push([x,z])
+    group.userData.apples.push([x+(x>10?-.79:.79),1.49,z])
+    // The former five scaffolds consumed 52 samples apiece. Advance the
+    // old stream so existing save slots, trees and crates stay aligned.
+    for(let i=0;i<260;i++)r()
+    shades.patch(x,z,.53,.46,.45)
+    cap(x,0,z,.42,.105,.47,snow)
   }
   function crate(x,z,y=0){
     for(const s of sides){
@@ -368,6 +360,7 @@ export function buildings(group,id,site){
     group.userData.apples=[[-1.92,.86,-1.07]]
     for(const x of [-5.8,-3.8,5.8])for(const z of [-3.3,1.1,5.44])appleTree(x+r()*.44,z)
     for(const x of [8.7,12.45])for(let i=0;i<5;i++)appleTree(x,-10.9+i*4.27)
+    orchardWood(group,roots,foliage)
     for(const x of [-2.26,-1.448])crate(x,-1.26)
     crate(-1.93,-1.24,.374)
     for(let i=0;i<6;i++)cap(-1.7+r(),.061,-.87+r()*.83,.064,.062,.061,0xba391a)

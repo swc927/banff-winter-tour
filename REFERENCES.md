@@ -2,6 +2,14 @@
 
 The farm game uses original characters and stories. The four sections per plot, watering cycle, one-unit yield per pick and daily work at neighbouring farms are gameplay choices. Growth times, family milestones, crop prices and animal care are fictional game rules. The geometry and wind response are generated in code. [Photo credits](PHOTO_CREDITS.md) covers the real surface maps and three scanned models used in the harvest.
 
+## Winter trees · 30 December 2026
+
+* The [Two Jack Lake gallery on Google Maps](https://www.google.com/maps/search/Two+Jack+Lake+Banff+Alberta/) provided a summer view of the tree line against the lake. [Joshua Yetman's winter photographs](https://www.joshuayetman.com/blog/2022/12/21/two-jack-lake) helped with the dark gaps between snowy branches and the varying height of the shoreline canopy.
+* [Parks Canada on Banff ecosystems](https://parks.canada.ca/pn-np/ab/banff/nature/environnement-environment/ecosystemes-ecosystems) informed the choice of tree forms. The open trunks and uneven crowns in [Bernini123's Icefields Parkway photograph](https://commons.wikimedia.org/wiki/File:Forest_of_Englemann_Spruce_off_the_Icefields_Parkway.jpg) informed the forest outlines. [Patrick Alexander's Engelmann spruce](https://commons.wikimedia.org/wiki/File:Picea_engelmannii_-_Flickr_-_aspidoscelis_%282%29.jpg) shows the way needles radiate from a twig. That close-up was taken in New Mexico.
+* These photographs were visual references only. [Woodland materials](PHOTO_CREDITS.md) lists the three source maps used to make the in-game textures. The tree positions and snow loads are artistic choices.
+
+## Landscape and motion
+
 The viewer renders an original 3D scene. The films informed the composition, lighting and motion. No YouTube frames, sound or music are embedded. The original landscape materials are credited below. The dates below refer to inspection on 29 December 2026. No flight track or calibrated lens data accompanied the video.
 
 | Reference | Observation and use | Limits |
