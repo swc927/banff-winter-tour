@@ -27,7 +27,7 @@ function wateringCan(rig){
   return can
 }
 
-function produce(rig,fruit){
+function produce(rig,fruit,filled=true){
   const food=pivot(rig),bag=new Skin()
   if(fruit){
     food.name='Picked apple'
@@ -50,7 +50,7 @@ function produce(rig,fruit){
     }
     const handle=t=>[0,-.113+.113*sin(t),.098*cos(t)]
     for(let i=0;i<14;i++)bag.link(handle(i*Math.PI/14),handle((i+1)*Math.PI/14),.008,0x70401e)
-    for(let j=0;j<6;j++){
+    if(filled)for(let j=0;j<6;j++){
       const x=.092*cos(j*2.4),z=.061*sin(j*2.4)
       bag.ell(x,-.094,z,.051,.049,.037,[0x708444,0xa4af58,0x637834][j%3],-x*7,z*4,9)
     }
@@ -103,7 +103,17 @@ export function chores(rig){
   let task='',start,age,can,basket,apple,drops,raised,fruit
   const hand=V(),source=V()
   const state={blend:0,sink:0,lean:0,turn:0,nod:0,reach:0,scan:0}
-  function act(action,zone){
+  let pick,trug
+  function act(action,zone,target){
+    if(pick){
+      const old=pick
+      pick=null
+      if(old.scale){old.model.removeFromParent();old.model.scale.copy(old.scale)}
+      if(!old.picked)old.lift?.(0)
+      if(trug)trug.visible=false
+      old.finish?.(!!old.picked)
+    }
+    pick=target
     fruit=zone==='fruit'
     raised=zone==='bed'||zone==='garden'
     task=action==='plant'?'sow':action==='pet'?'feed':action
@@ -119,6 +129,25 @@ export function chores(rig){
     if(!task)return
     start??=time
     age=time-start
+    if(pick&&age>=0){
+      // A dropped frame must never skip the contact or double the reward.
+      if(!pick.released)age=Math.min(age,.91)
+      if(age>=2.31){act(null);return}
+      const bend=smooth(age/.61)*smooth((1.47-age)/.68)
+      const crouch=Math.min(1.11,Math.max(0,(1.28-pick.point.y)/1.2))
+      const stretch=Math.max(0,(pick.point.x-.46)/.34)
+      state.blend=smooth(age/.57)*smooth((2.31-age)/.46)
+      state.reach=bend
+      state.sink=.50*crouch**1.5*(1-.41*stretch)*bend
+      state.shift=.19*stretch*bend
+      state.overhead=smooth((pick.point.y-1.15)/.25)*state.blend
+      state.lean=(.10+1.08*crouch+.63*stretch)*bend
+      state.turn=.12*bend-.19*smooth((age-1.23)/.55)*state.blend
+      state.nod=(.33*crouch+.34*Math.max(0,pick.point.y-1.25))*bend-.23*state.blend*(1-bend)
+      state.scan=pick.point.y>1.27?0:state.blend
+      return state
+    }
+    state.shift=state.overhead=0
     if(age>=1.72||age<0){act(null);return}
     const reach=smooth(age/.52)*smooth((1.67-age)/.48)
     const blend=smooth(age/.38)*smooth((1.72-age)/.43)
@@ -135,7 +164,63 @@ export function chores(rig){
     state.scan=deep?1-lift:!friendly?1:0
     return state
   }
+  function pickingHand({palm,side},shoulder){
+    const {point,model}=pick
+    const {blend}=state
+    const rise=smooth((age-.9)/.58)
+    const drop=smooth((age-1.5)/.34)
+    const pull=pick.kind==='garden'?smooth((age-.59)/.31):smooth((age-.74)/.16)
+    const secure=smooth((age-1.81)/.16)
+    const twist=smooth((age-.59)/.16)*(1-rise)
+    if(side<0){
+      // Keep the basket outside the knee in the squat, then bring its
+      // handle under the opposite hand as the weight transfers.
+      hand.set(.12,-.285,-.15).add(shoulder)
+      hand.lerp(source.set(.343,1.053,-.108),rise)
+      palm.position.lerp(hand,blend)
+      trug??=produce(rig,false,false)
+      trug.visible=true
+      trug.position.copy(palm.position)
+      trug.scale.setScalar(smooth(age/.22)*smooth((2.31-age)/.28))
+      trug.rotation.z=.07*sin(7*age)*(1-drop)
+      return
+    }
+    hand.copy(point)
+    if(pick.kind==='garden'){
+      const slide=smooth((pull-.2)/.8)
+      hand.y+=.15*slide+.044*sin(Math.PI*slide)
+    }else hand.y+=(pick.pull??(point.y>1.28?-.07:.07))*pull
+    // Ease out along the stalk before swinging across. The glove stays
+    // at the selected coordinates while the wrist turns to free the stem.
+    hand.lerp(source.set(.438,1.21,.14),rise)
+    hand.lerp(source.set(.412,.983,-.079),drop)
+    palm.position.lerp(hand,blend)
+    palm.position.x+=.14*sin(Math.PI*blend)
+    // Keep some flex in the elbow. The fully bent stance is within this
+    // radius, but the wrist must follow an arc on the way down and back.
+    palm.position.sub(shoulder).clampLength(0,.574).add(shoulder)
+    palm.rotation.z+=((point.y>1.28?1.84:.16)*(1-rise)+.61*rise-.31*drop-palm.rotation.z)*blend
+    palm.rotation.y=-.39*twist
+    if(!pick.released&&age>=.59){
+      pick.lift?.(pull)
+      if(age>=.9){
+        pick.released=true
+        pick.picked=pick.commit()!==false
+        if(pick.picked&&model){
+          pick.scale=model.scale.clone()
+          rig.add(model)
+        }
+      }
+    }
+    if(pick.picked&&model){
+      model.position.copy(palm.position)
+      model.position.lerp(source.copy(trug.position).add(hand.set(.04,-.132,0)),secure)
+      model.rotation.z=-.15*rise+.42*drop
+      model.scale.copy(pick.scale).multiplyScalar(trug.scale.x)
+    }
+  }
   function pose(leg,shoulder){
+    if(pick)return pickingHand(leg,shoulder)
     const {palm,side:s}=leg
     const {blend,reach}=state
     const water=task==='water',sow=task==='sow',scatter=sow||task==='feed'

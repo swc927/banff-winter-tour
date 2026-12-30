@@ -5,7 +5,8 @@ import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {readFile} from 'node:fs/promises'
 import {launchChrome} from './chrome.mjs'
-import {loadGame,seeds} from '../src/homestead.js'
+import {grid,hash,pickCount} from '../src/picking.js'
+import {createGame,loadGame,seeds} from '../src/homestead.js'
 import {estates} from '../src/acreage.js'
 
 const browser=await launchChrome({args:['--mute-audio']})
@@ -14,7 +15,7 @@ async function visit(file,touch=false){
   const p=await browser.newPage({offline:true,serviceWorkers:'block',reducedMotion:'reduce',
     hasTouch:touch,isMobile:touch,acceptDownloads:true,
     viewport:touch?{width:390,height:844}:{width:1280,height:720}})
-  p.setDefaultTimeout(16000)
+  p.setDefaultTimeout(30000)
   p.on('pageerror',e=>errors.push(e.message))
   p.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
   p.on('request',r=>{if(/^https?:/.test(r.url()))errors.push(r.url())})
@@ -22,7 +23,7 @@ async function visit(file,touch=false){
   const tap=s=>el(s)[touch?'tap':'click']()
   const farm=(id,i)=>tap('#playFarm [data-do="'+id+'"]'+(i===undefined?'':'[data-index="'+i+'"]'))
   const hit=id=>tap('#range [data-r="'+id+'"]')
-  const state=async()=>loadGame(await p.evaluate(()=>localStorage.getItem('banff.farm.v1')))
+  const state=async()=>loadGame(await p.evaluate(()=>localStorage.getItem('banff.farm.v1'))??createGame())
   const shot=async name=>{
     if(!process.env.RANGE_SHOTS)return
     await p.waitForTimeout(300)
@@ -55,6 +56,26 @@ async function visit(file,touch=false){
     await hit('look')
     await p.waitForSelector('#range:not(.detail)')
   }
+  if(file.endsWith('Homestead.html')){
+    // Start with two ripe plants beside each last landing to test both
+    // partial and completed harvests through the same public controls.
+    const game=createGame()
+    for(const [v,estate] of estates.entries()){
+      const plot=estate.plots.at(-1),id=plot.index*4+3
+      const {rows,span,along}=grid(plot,3,plot.key)
+      const bits=new Uint8Array(Math.ceil(rows*span/8))
+      let left=2
+      for(let i=0;i<rows;i++)for(let j=0;j<span;j++){
+        if(hash(i+1,j,plot.index)<.018)continue
+        if(left&&i===0&&j>=Math.floor(3.2/along)){left--;continue}
+        const slot=i*span+j
+        bits[slot>>3]|=1<<(slot&7)
+      }
+      game.picks[v][id]=btoa(String.fromCharCode(...bits))
+      assert.equal(pickCount(v,id,plot.key,game.picks[v][id]).remaining,2)
+    }
+    await p.addInitScript(g=>localStorage.setItem('banff.farm.v1',JSON.stringify(g)),loadGame(game))
+  }
   await p.goto(pathToFileURL(resolve(file)).href,{timeout:90000})
   await p.waitForSelector('body[data-ready="lake"]',{timeout:90000})
   if(touch)await tap('#homestead')
@@ -66,6 +87,32 @@ async function visit(file,touch=false){
 try{
   const direct=await visit('dist/Banff-Farmland.html')
   await direct.shot('direct-field')
+  await direct.p.evaluate(()=>{
+    const button=document.querySelector('[data-r=action]')
+    button.click()
+    if(document.querySelector('#range').dataset.task!=='picking')throw Error('Missing approach')
+    button.click()
+  })
+  await direct.task(0,'harvest')
+  assert.equal((await direct.state()).picks[0][0],undefined)
+  await direct.hit('row')
+  await direct.task(0,'picking')
+  await direct.p.waitForFunction(type=>JSON.parse(localStorage.getItem('banff.farm.v1'))?.stock[type]>=2,estates[0].plots[0].key)
+  await direct.hit('action')
+  await direct.task(0,'harvest')
+  const partial=await direct.state()
+  assert.equal(partial.stock[estates[0].plots[0].key],2)
+  await direct.hit('sample')
+  await direct.p.waitForSelector('#range.preview #pickView')
+  await direct.hit('more')
+  await direct.p.keyboard.press('ArrowLeft')
+  await direct.shot('picked-sunflower')
+  await direct.hit('back')
+  await direct.p.waitForSelector('#range:not(.preview)')
+  assert.deepEqual(await direct.state(),partial)
+  await direct.p.reload()
+  await direct.task(0,'harvest')
+  assert.deepEqual(await direct.state(),partial)
   await direct.hit('map')
   await direct.hit('close')
   await direct.task(0,'harvest')
@@ -101,10 +148,16 @@ try{
   await task(lake,'harvest')
   await inspect()
   await p.keyboard.press('e')
+  await task(lake,'picking')
+  await task(lake,'harvest')
+  const partialBed=await state()
+  assert.equal(partialBed.stock[estates[0].plots.at(-1).key],1)
+  assert.equal(pickCount(0,lake,estates[0].plots.at(-1).key,partialBed.picks[0][lake]).remaining,1)
+  await hit('action')
   await task(lake,'plant')
   const first=await state()
   assert.equal(first.fields[0][lake],null)
-  assert.equal(first.stock[estates[0].plots.at(-1).key],1)
+  assert.equal(first.stock[estates[0].plots.at(-1).key],2)
   assert.equal(await el('[data-r="look"]').isVisible(),false)
   await shot('range-picked')
   await el('#rSeed').selectOption('4')
@@ -120,7 +173,7 @@ try{
   console.log('PASS movement, viewpoint, both sides of the aisle, harvest, carrots and water')
 
   const rail=await last(1,'harvest',true)
-  await hit('action')
+  await hit('row')
   await task(rail,'plant')
   await el('#rSeed').selectOption('0')
   await hit('action')
@@ -135,16 +188,17 @@ try{
   assert.equal(morning.fields[1][rail].crop,0)
   assert.equal(morning.fields[1][rail].growth,1)
   await hit('action')
-  await task(rail,'plant')
+  await task(rail,'picking')
+  await task(rail,'harvest')
   await hit('shop')
   await p.waitForSelector('#playFarm[data-zone="market"]')
   await farm('sell',0)
   await farm('work')
   const income=await state()
-  assert.equal(income.coins,morning.coins+seeds[0].price+8)
+  assert.equal(income.coins,morning.coins+(morning.stock[0]+1)*seeds[0].price+8)
   assert.equal(income.stock[0],0)
   await farm('travel')
-  await task(rail,'plant')
+  await task(rail,'harvest')
   await last(0,'water',true)
   await hit('action')
   await task(lake,'')
@@ -159,7 +213,7 @@ try{
   const saved=loadGame(bytes.toString())
   assert.deepEqual(saved,await state())
   assert.equal(saved.fields[0][lake].growth,2)
-  assert.equal(saved.fields[1][rail],null)
+  assert.equal(pickCount(1,rail,0,saved.picks[1][rail]).picked,1)
   await p.close()
   console.log('PASS railway planting, overnight growth on both farms, market, job and save')
 
@@ -175,17 +229,24 @@ try{
   await phone.shot('touch-ready')
   await phone.inspect()
   await phone.hit('action')
-  await phone.task(lake,'plant')
-  assert.equal((await phone.state()).stock[4],1)
-  await phone.last(1,'plant',true)
-  await phone.el('#rSeed').selectOption('3')
-  await phone.hit('action')
-  await phone.task(rail,'water')
-  await phone.hit('action')
-  await phone.task(rail,'')
+  await phone.task(lake,'picking')
+  await phone.task(lake,'harvest')
+  assert.equal((await phone.state()).stock[4],saved.stock[4]+1)
+  await phone.hit('sample')
+  assert.equal(await phone.el('#pickView h2').textContent(),'Carrots')
+  await phone.hit('less')
+  await phone.shot('touch-carrot')
+  await phone.hit('back')
+  await phone.last(1,'harvest',true)
+  await phone.hit('gaps')
+  assert((await phone.state()).infill[1][rail])
+  await phone.hit('gaps')
+  assert((await phone.state()).infill[1][rail].watered)
   await phone.hit('sleep')
   await phone.task(rail,'harvest')
-  assert.equal((await phone.state()).fields[1][rail].crop,3)
+  const grown=await phone.state()
+  assert.equal(grown.picks[1][rail],undefined)
+  assert.equal(grown.infill[1][rail],undefined)
   await phone.shot('touch-rail')
   await phone.hit('home')
   await phone.p.waitForSelector('#playFarm[data-zone="overview"]')

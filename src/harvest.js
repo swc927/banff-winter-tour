@@ -1,17 +1,14 @@
+import {cropGrip} from './reach.js'
 import {fieldBorders} from './borders.js'
 import {clump} from './mid-plants.js'
 import * as T from 'three'
 import {crops,estates,distanceToBlock} from './acreage.js'
 import {plantLibrary,setBreeze} from './field-plants.js'
 import {farmKit} from './machinery.js'
-import {cultivation,shoots} from './cultivation.js'
+import {cultivation,shoots,plantAt} from './cultivation.js'
+import {hash,address,isMarked} from './picking.js'
 
 const {cos,sin,PI,round,min,max,abs,hypot}=Math
-function hash(i,j,k){
-  let h=Math.imul(i+313*k,374761393)+Math.imul(j,668265263)
-  h=Math.imul(h^h>>>13,1274126177)
-  return ((h^h>>>16)>>>0)/4294967296
-}
 function layers(group,uniforms){
   const sets=[]
   const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
@@ -74,10 +71,13 @@ export function harvest(scene,shape,rail,u){
   scene.add(group,tools)
   const o=new T.Object3D(),color=new T.Color()
   let last='',plants,kit
-  const planting=cultivation(estate,shape.maps.cultivated.value)
+  const planting=cultivation(estate,shape.maps.cultivated.value,shape.maps.clearedRows)
   const {beds}=planting
   function sync(game){
-    if(planting.sync(game))last=''
+    if(planting.sync(game)){
+      lift(null,0)
+      last=''
+    }
   }
   // Cache a small circle in grid space. The placement seed depends on the
   // plot, row and plant, so returning or changing travel direction is stable.
@@ -86,6 +86,7 @@ export function harvest(scene,shape,rail,u){
     const slot=cx+' '+cz+' '+high+(detail?' '+detail.x+' '+detail.z:'')
     if(slot===last)return
     last=slot
+    held=null
     const {sets,get,grass}=plants
     for(const set of sets)set.count=0
     const far=high?58:61
@@ -119,7 +120,7 @@ export function harvest(scene,shape,rail,u){
         // untouched parcels, including draw order when leaves overlap.
         const id=index*4+Number(side>0),whole=!beds[id].split
         for(let half=0;half<(whole?1:2);half++){
-          const {key,step,along,scale,shoot}=beds[id+2*half]
+          const {key,step,along}=beds[id+2*half]
           if(key<0)continue
           const lo=max(half?0:-Infinity,Math.ceil(max(v-far,bmin+.29)/along))
           const hi=min(half||whole?Infinity:-1,Math.floor(min(v+far,bmax-.29)/along))
@@ -132,6 +133,10 @@ export function harvest(scene,shape,rail,u){
               if(dist>far*far)continue
               const rnd=hash((i+1)*side,j,index)
               if(rnd<.018)continue
+              const bed=beds[id+(j>=0?2:0)]
+              const crop=bed.picked?plantAt(bed,address(i,j,bed.span)):bed
+              if(!crop)continue
+              const {scale,shoot}=crop
               const k=hash(j,i*side,index+17)
               const a=row+.104*(rnd-.5),b=t+.16*(k-.5)+(j===0&&!whole?.12:0)
               const px=p.x+(turn?b:a),pz=p.z+(turn?a:b)
@@ -161,6 +166,51 @@ export function harvest(scene,shape,rail,u){
         attr.clearUpdateRanges();attr.addUpdateRange(0,set.count*attr.itemSize);attr.needsUpdate=true
       }
     }
+    if(moving)lift(moving,phase)
+  }
+
+  // Keep the clump in its original instanced draw until it comes free.
+  // Locate its matrix once per scatter, then update just those 16 floats.
+  let moving,held,phase
+  const base=new T.Matrix4(),pivot=new T.Matrix4(),axis=new T.Vector3()
+  function writeLift(matrix){
+    const {set,index}=held
+    set.setMatrixAt(index,matrix)
+    set.instanceMatrix.addUpdateRange(index*16,16)
+    set.instanceMatrix.needsUpdate=true
+  }
+  function lift(plant,fraction){
+    if(!plant||fraction<=0||plant!==moving){
+      if(held)writeLift(base)
+      held=moving=null
+      if(!plant||fraction<=0)return
+    }
+    moving=plant
+    phase=min(1,fraction)
+    const {x,y,z,pullX:dx,pullZ:dz}=plant
+    if(!plants)return
+    if(!held)for(const set of plants.sets){
+      if(set===plants.grass)continue
+      const m=set.instanceMatrix.array
+      for(let i=0;i<set.count;i++){
+        const k=16*i+12
+        if(abs(m[k]-x)+abs(m[k+2]-z)>.0001)continue
+        set.getMatrixAt(i,base)
+        held={set,index:i}
+        break
+      }
+      if(held)break
+    }
+    if(!held)return
+    // A resisted tug, then the root gives and follows the picking hand.
+    const grip=cropGrip(crops[plant.key][0])
+    const lean=(.19+.065*sin(phase*PI*3))*phase
+    pivot.makeRotationAxis(axis.set(dz,0,-dx),lean).multiply(base)
+    // Rotate around the point in the glove, which rises along a straight
+    // path. The root swings free below it, even on the taller stalks.
+    const shift=grip*sin(lean)
+    pivot.setPosition(x-shift*dx,y+.15*phase+grip*(1-cos(lean)),z-shift*dz)
+    writeLift(pivot)
   }
   function update(camera,t,wind,active,detail){
     setBreeze(t,wind)
@@ -186,6 +236,53 @@ export function harvest(scene,shape,rail,u){
     aim.set(hub-78+47*sin(a),h+3,cross-44-39*cos(a))
     return 52
   }
+  // The section ID and local slot address remain stable at all draw distances.
+  function root(id,i,j,rnd,k,crop){
+    const p=plots[id>>2],{turn,index}=p,side=id&1?1:-1
+    const {step,along,span,split}=beds[id],{key,scale,shoot}=crop
+    const a=side*(2+(i+.5)*step)+.104*(rnd-.5)
+    const b=j*along+.16*(k-.5)+(j===0&&split?.12:0)
+    const x=p.x+(turn?b:a),z=p.z+(turn?a:b)
+    const size=scale*(.82+.32*k)
+    const height=(shoot?(shoot===2?.2:.17):crops[key][3])*size
+    const angle=key===9?(turn?PI/2:0)+(rnd-.5)*1.5:rnd*6.283
+    const habit=hash(j,index+41,(i+2)*side)
+    return {key,side,turn,x,z,y:ground(x,z)-.008,height,angle,shoot,scale,zoneId:id,
+      slot:address(i,j,span),size,variant:Math.floor(3*habit),width:size*(.94+.16*habit)}
+  }
+  function locate(id,x,z,yaw=0,mode='ripe'){
+    const bed=beds[id]
+    if(!bed||bed.key<0||(mode!=='inspect'&&bed.age!==1)||(mode==='gap'&&!bed.picked))return null
+    const {turn,index,x:px,z:pz}=plots[id>>2],side=id&1?1:-1
+    const across=turn?z-pz:x-px,at=turn?x-px:z-pz
+    const {step,along,rows,span}=bed,s=sin(yaw),c=cos(yaw)
+    let best=null,score=Infinity
+    for(let i=0;i<rows;i++){
+      const row=side*(2+(i+.5)*step)
+      if(abs(row-across)>score+.052)continue
+      for(let n=0;n<span;n++){
+        const j=id&2?n:-n-1,slot=i*span+n,t=j*along+(j===0&&bed.split?.12:0)
+        if(abs(t-at)>score+.08)continue
+        const crop=plantAt(bed,slot)
+        if(mode==='gap'?crop:!crop||mode==='ripe'&&isMarked(bed.picked,slot))continue
+        const rnd=hash((i+1)*side,j,index)
+        if(rnd<.018)continue
+        const k=hash(j,i*side,index+17)
+        const a=row+.104*(rnd-.5)-across,b=t+.16*(k-.5)-at
+        const dx=turn?b:a,dz=turn?a:b,distance=hypot(dx,dz)
+        // Bias similarly close roots toward the visitor's forward direction.
+        const cost=distance+.08*(1+(dx*s+dz*c)/max(distance,.01))
+        if(cost>=score)continue
+        score=cost
+        best={i,j,rnd,k,crop:crop||bed,distance,pullX:distance?-dx/distance:s,pullZ:distance?-dz/distance:c}
+      }
+    }
+    if(!best)return null
+    const {i,j,rnd,k,crop,distance,pullX,pullZ}=best
+    return {...root(id,i,j,rnd,k,crop),distance,pullX,pullZ}
+  }
+  const nearest=(id,x,z,yaw)=>locate(id,x,z,yaw)
+  const nearestGap=(id,x,z,yaw)=>locate(id,x,z,yaw,'gap')
   // Choose a real plant in the aisle nearest the visitor. Match the scatter
   // hash, including the occasional empty spot and the turn of a sunflower.
   function specimen(selection,visitor,zoneId){
@@ -201,7 +298,7 @@ export function harvest(scene,shape,rail,u){
     for(let q=0;q<4;q++){
       const id=4*index+q,side=q&1?1:-1
       if(forced&&zoneId!==id)continue
-      const {key,step,along,scale,shoot}=beds[id]
+      const {key,step,along,span}=beds[id]
       if(key<0)continue
       const lo=max(q&2?0:-Infinity,Math.ceil((bmin+.29)/along))
       const hi=min(q&2?Infinity:-1,Math.floor((bmax-.29)/along))
@@ -213,17 +310,21 @@ export function harvest(scene,shape,rail,u){
         const rnd=hash((i+1)*side,j,index)
         if(rnd<.018)continue
         const k=hash(j,i*side,index+17)
-        const height=(shoot?(shoot===2?.2:.17):crops[key][3]*scale)*(.82+.32*k)
+        const crop=plantAt(beds[id],address(i,j,span))
+        if(!crop)continue
         const row=side*(2+(i+.5)*step)
-        const toward=key===9&&!shoot?-side*(rnd-.5):0
+        const toward=key===9&&!crop.shoot?-side*(rnd-.5):0
         const rank=toward+.33*k-.075*abs(j-round(at/along))-abs(row-across)
         if(rank<score)continue
         score=rank
-        const a=row+.104*(rnd-.5),b=j*along+.16*(k-.5)+(j===0&&beds[id].split?.12:0)
-        const x=p.x+(turn?b:a),z=p.z+(turn?a:b)
-        best={key,side,turn,x,z,y:ground(x,z)-.008,height,angle:(turn?PI/2:0)+(rnd-.5)*1.5,
-          shoot,scale,zoneId:id}
+        best=root(id,i,j,rnd,k,crop)
       }
+    }
+    // The nearest nine positions can all be bare after repeated picking.
+    if(!best)for(let id=index*4;id<index*4+4;id++){
+      if(forced&&zoneId!==id)continue
+      const other=locate(id,visitor.x,visitor.z,0,'inspect')
+      if(other&&(!best||other.distance<best.distance))best=other
     }
     return best
   }
@@ -242,7 +343,7 @@ export function harvest(scene,shape,rail,u){
     camera.lookAt(aim)
     return flower?39:wide?41:38
   }
-  return {estate,update,fly,specimen,inspect,sync}
+  return {estate,update,fly,specimen,inspect,sync,nearest,nearestGap,lift}
 }
 
 // Curved blades along the edge of a four-metre lane. A single vertex-colour

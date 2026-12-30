@@ -1,5 +1,8 @@
-import {estates} from './acreage.js'
-import {act,status,landAction,planting,fieldTarget,seeds} from './homestead.js'
+import {pickView} from './pick-view.js'
+import {produceMesh} from './produce.js'
+import {orchard} from './orchard.js'
+import {crops,estates} from './acreage.js'
+import {act,status,gapAction,landAction,planting,fieldTarget,seeds} from './homestead.js'
 import {yardTargets} from './chores.js'
 import {fields} from './fields.js'
 
@@ -54,8 +57,13 @@ export function countryside({desk,travel,visitHome,leave,eye,go,clear,swap,inspe
       <div id="rLine"><span></span>${btn('other','Other side')}</div>
       <h2></h2><p></p>
       <select id="rSeed" aria-label="Field seeds">${seeds.map((s,i)=>`<option value="${i}">${s.name} · ${s.cost?s.cost+' coins':'Free'}</option>`).join('')}</select>
+      <div id="rRow">${btn('row','Keep picking')}${btn('gaps','Sow gaps')}${btn('sample','View pick')}</div>
       <div id="rActions">${btn('action','Harvest') }${btn('look','Inspect')}${btn('door','Walk in')}${btn('shop','Market')}</div>
     </aside>
+    <section id="pickView" role="dialog" aria-label="Last harvest" aria-modal="true" hidden>
+      <header><small></small><h2></h2></header>
+      <footer><span>Drag to turn</span>${btn('less','−') }${btn('more','+') }${btn('back','Back','back')}</footer>
+    </section>
     <div id="atlas" hidden>
       <section role="dialog" aria-label="Farm map" aria-modal="true">
         <header><div><small></small><h2>Farm map</h2></div>${btn('swap','Switch valley') }${btn('close','<span>Close</span>','back')}</header>
@@ -74,6 +82,44 @@ export function countryside({desk,travel,visitHome,leave,eye,go,clear,swap,inspe
   const q=s=>hud.querySelector(s),button=id=>q('[data-r="'+id+'"]')
   const atlas=q('#atlas'),picker=q('#rSeed'),plot=q('#rPlot'),toast=q('#rToast')
   let world,v,site,rows,visitor,current,selected,stamp,timer,detail=false,chosen=0
+  let job,lastPick,preview
+  const view=q('#pickView')
+  button('more').setAttribute('aria-label','Zoom in')
+  button('less').setAttribute('aria-label','Zoom out')
+  function sample(){
+    if(job||!lastPick||detail||!atlas.hidden)return
+    clear()
+    preview=pickView(lastPick.type)
+    view.hidden=false
+    toast.hidden=true
+    q('#pickView small').textContent=lastPick.place
+    q('#pickView h2').textContent=lastPick.name
+    q('#landHead').inert=q('#tend').inert=true
+    hud.classList.add('preview')
+    document.body.classList.add('mapping')
+    button('back').focus({preventScroll:true})
+  }
+  function back(){
+    preview=null
+    clear()
+    view.hidden=true
+    q('#landHead').inert=q('#tend').inert=false
+    hud.classList.remove('preview')
+    document.body.classList.remove('mapping')
+    button('sample').focus({preventScroll:true})
+  }
+  let drag
+  view.onpointerdown=e=>{
+    if(e.target.closest('button'))return
+    view.setPointerCapture(e.pointerId)
+    drag=e
+  }
+  view.onpointermove=e=>{
+    if(!drag||!view.hasPointerCapture(e.pointerId))return
+    preview?.rotate((e.clientX-drag.clientX)*.013,(e.clientY-drag.clientY)*.013)
+    drag=e
+  }
+  view.onwheel=e=>{e.preventDefault();preview?.zoom(-.001*e.deltaY)}
   button('close').setAttribute('aria-label','Close map')
   const game=()=>desk.game
   const valley=()=>v?'Bow Valley':'Two Jack Lake'
@@ -96,6 +142,10 @@ export function countryside({desk,travel,visitHome,leave,eye,go,clear,swap,inspe
   function start(w,rail,siteIndex,isRows,actor){
     world=w;v=+rail;site=siteIndex;rows=isRows;visitor=actor
     current=selected=null;detail=false
+    if(v&&site===2&&!rows){
+      world.orchard??=orchard(world.holdings[1])
+      world.orchard.sync(game())
+    }
     button('look').textContent='Inspect'
     atlas.hidden=hud.hidden=toast.hidden=true
     hud.classList.remove('hidden','detail')
@@ -108,6 +158,8 @@ export function countryside({desk,travel,visitHome,leave,eye,go,clear,swap,inspe
     if(desk.warning)notice('Export from My farm')
   }
   function stop(){
+    cancel()
+    if(preview)back()
     hud.hidden=atlas.hidden=true
     clearTimeout(timer)
     document.body.classList.remove('working','mapping')
@@ -119,6 +171,7 @@ export function countryside({desk,travel,visitHome,leave,eye,go,clear,swap,inspe
   }
   function update(){
     if(hud.hidden||!atlas.hidden||detail)return
+    if(job)return
     const list=targets()
     if(!list.some(a=>a.id===selected))selected=null
     current=list.find(a=>a.id===selected)||list[0]
@@ -143,7 +196,16 @@ export function countryside({desk,travel,visitHome,leave,eye,go,clear,swap,inspe
     q('#tend p').textContent=desc||(rows?'Step into a field or choose one on the map.':
       site?'Approach an animal inside the pen.':p.inside==='Farmhouse'?'Use the door to return to the farm.':
       'Walk to a worker, animal or planting bed.')
-    picker.hidden=!empty
+    const gaps=rows&&info?.action==='harvest'&&gapAction(game(),v,current)
+    button('gaps').hidden=!gaps
+    if(gaps){
+      button('gaps').textContent=gaps.label
+      button('gaps').disabled=!gaps.ok
+    }
+    button('row').hidden=info?.action!=='harvest'||current.kind==='fruit'
+    button('sample').hidden=!lastPick
+    q('#rRow').hidden=button('row').hidden&&!gaps&&!lastPick
+    picker.hidden=!empty||!!(rows&&current&&game().infill[v][current.id])
     button('look').hidden=!rows||!bed
     button('door').hidden=rows||!!site||!current||(!p.inside&&current.kind!=='garden')
     button('door').textContent=p.auto?'Stop':p.inside?'Walk out':'Walk in'
@@ -155,10 +217,74 @@ export function countryside({desk,travel,visitHome,leave,eye,go,clear,swap,inspe
     hud.dataset.task=info?.action||''
     if(current?.kind==='field')chosen=current.id>>2
   }
-  function interact(){
+  function cancel(){
+    if(job){
+      job.repeat=false
+      visitor.cancelPick()
+    }
+  }
+  function harvest(target,repeat){
+    const p=visitor.state(),{kind,id}=target
+    const collection=rows?world.harvest:kind==='garden'?world.lamps.garden:world.orchard
+    const plant=collection?.nearest(id,p.x,p.z,p.yaw)
+    if(!plant)return notice(kind==='fruit'?'Walk to a tree with a low apple.':'Walk closer to a ripe plant.')
+    const crop=plant.crop||crops[plant.key][0]
+    const turn={repeat}
+    clear()
+    const ok=visitor.pick({
+      x:plant.x,y:plant.y,z:plant.z,kind,grip:plant.grip,crop,pull:rows?.15:undefined,
+      model:produceMesh(plant.cultivar||crop),
+      lift:t=>collection.lift(plant,t),
+      commit(){
+        // Only the reaching hand can detach this exact stem. Never turn a
+        // delayed pick into a different action after a change of state.
+        if(job!==turn||landAction(game(),v,target)?.action!=='harvest')return false
+        const result=landAction(game(),v,target,0,true,plant.slot)
+        if(!result?.ok)return false
+        lastPick={type:plant.cultivar||crop,name:q('#tend h2').textContent,place:valley()+' · '+target.name}
+        collection.lift(null,0)
+        desk.save()
+        refresh()
+        notice(result.message)
+        q('#tend p').textContent=result.message
+        return true
+      },
+      finish(picked,stopped){
+        collection.lift(null,0)
+        job=null
+        selected=id
+        stamp=''
+        update()
+        if(!picked)notice('Picking stopped. The plant is still here.')
+        if(picked&&!stopped&&turn.repeat&&landAction(game(),v,target)?.action==='harvest')
+          harvest(target,true)
+      }
+    })
+    if(!ok)return
+    job=turn
+    hud.dataset.task='picking'
+    button('action').textContent='Stop'
+    q('#rRow').hidden=button('other').hidden=button('door').hidden=button('look').hidden=true
+    q('#tend p').textContent=repeat?'Picking one by one · Walk to stop':'Reaching for one · Walk to stop'
+  }
+  function sowGaps(){
+    if(job||!current)return
+    const result=gapAction(game(),v,current,true)
+    if(!result?.ok)return
+    clear()
+    const {x,z,yaw}=visitor.state()
+    visitor.perform(result.action,world.harvest.nearestGap(current.id,x,z,yaw)||current)
+    desk.save()
+    refresh()
+    update()
+    notice(result.message)
+  }
+  function interact(repeat=false){
     if(!atlas.hidden||detail||hud.hidden||hud.classList.contains('hidden'))return
+    if(job)return cancel()
     update()
     if(!current)return rows?openMap():go()
+    if(landAction(game(),v,current,+picker.value)?.action==='harvest')return harvest(current,repeat===true)
     const result=landAction(game(),v,current,+picker.value,true)
     if(!result?.ok)return notice(result?.description||'Move closer')
     clear()
@@ -170,6 +296,7 @@ export function countryside({desk,travel,visitHome,leave,eye,go,clear,swap,inspe
     notice(result.message)
   }
   function sleep(){
+    cancel()
     const result=act(game(),v,'sleep')
     if(!result.ok)return
     desk.save()
@@ -184,7 +311,10 @@ export function countryside({desk,travel,visitHome,leave,eye,go,clear,swap,inspe
     for(let i=0;i<4;i++){
       const id=chosen*4+i,target=fieldTarget(v,id),b=planting(game(),v,target)
       const s=b?seeds[b.crop]:null
-      const state=!s?'Empty':b.growth===s.days?'Ready':b.watered?'Watered':'Dry'
+      const fill=game().infill[v][id]
+      const waiting=fill&&landAction(game(),v,target).action!=='harvest'
+      const state=!s?'Empty':waiting?(fill.watered?'Watered':'Dry'):
+        b.growth===s.days?'Ready':b.watered?'Watered':'Dry'
       const label=s?.name||'Plant seeds'
       box.insertAdjacentHTML('beforeend',btn('land-'+id,`<b>${'ABCD'[i]}</b><span>${label}</span><small>${state}</small>`))
     }
@@ -192,6 +322,7 @@ export function countryside({desk,travel,visitHome,leave,eye,go,clear,swap,inspe
     button('plot-'+chosen)?.setAttribute('aria-current','true')
   }
   function openMap(){
+    cancel()
     hud.classList.remove('hidden')
     clear()
     toast.hidden=true
@@ -238,13 +369,14 @@ export function countryside({desk,travel,visitHome,leave,eye,go,clear,swap,inspe
   }
   function toggleMap(){if(!detail)atlas.hidden?openMap():closeMap()}
   function closeUp(){
-    if(!rows||!current||!atlas.hidden)return
+    if(job||!rows||!current||!atlas.hidden)return
     detail=inspect(current.id)
     hud.classList.toggle('detail',detail)
     button('look').textContent=detail?'Back':'Inspect'
     if(!detail)update()
   }
   function nextTarget(){
+    if(job)return
     const list=targets()
     if(list.length<2)return
     selected=list[(list.findIndex(a=>a.id===current?.id)+1)%list.length].id
@@ -261,20 +393,27 @@ export function countryside({desk,travel,visitHome,leave,eye,go,clear,swap,inspe
     }
     if(id.startsWith('land-'))return travel(+id.slice(5))
     if(['yard','garden','barn','house','site1','site2'].includes(id))return travel(id)
-    ;({home:()=>visitHome(),shop:()=>visitHome('market'),exit:leave,eye,map:toggleMap,
-      close:closeMap,swap,look:closeUp,action:interact,other:nextTarget,sleep,door:()=>go(current?.kind==='garden'?'garden':undefined)})[id]?.()
+    ;({sample,back,more:()=>preview.zoom(.12),less:()=>preview.zoom(-.12),home:()=>visitHome(),shop:()=>visitHome('market'),exit:leave,eye,map:toggleMap,
+      close:closeMap,swap,look:closeUp,action:interact,gaps:sowGaps,row:()=>interact(true),other:nextTarget,sleep,door:()=>go(current?.kind==='garden'?'garden':undefined)})[id]?.()
   })
   picker.onchange=()=>{picker.blur();update()}
   plot.onchange=sections
-  return {start,stop,update,interact,openMap,get map(){return !atlas.hidden},
+  return {start,stop,update,interact,openMap,get preview(){return preview},get map(){return !atlas.hidden||!!preview},
     key(code){
+      if(preview){
+        if(code==='Escape')back()
+        if(code==='ArrowLeft'||code==='ArrowRight')preview.rotate(code==='ArrowLeft'?-.3:.3,0)
+        if(code==='ArrowUp'||code==='ArrowDown')preview.rotate(0,code==='ArrowUp'?-.3:.3)
+        return
+      }
+      if(code==='Escape'&&job)return cancel()
       if(code==='Escape')return !atlas.hidden?closeMap():detail?closeUp():leave()
       if(code==='KeyT')return toggleMap()
       if(!atlas.hidden)return
       if(code==='KeyC')return closeUp()
       if(code==='KeyH')return hud.classList.toggle('hidden')
       if(detail)return
-      if(code==='KeyE')interact()
+      if(code==='KeyE'&&!job)interact()
       if(code==='KeyX')nextTarget()
       if(code==='KeyV')eye()
       if(code==='KeyM')visitHome()

@@ -5,7 +5,7 @@ import {randomSource} from './elevation.js'
 import {timberGrain} from './farm.js'
 import {Plant,plantCrops} from './crops.js'
 import {plantLibrary} from './field-plants.js'
-import {gardenBeds} from './yard-ids.js'
+import {gardenBeds,gardenTotal} from './yard-ids.js'
 import {crops} from './acreage.js'
 import {seeds} from './homestead.js'
 const {sin,cos,atan2,hypot,PI}=Math
@@ -298,16 +298,18 @@ export function garden(yard,rail,glass){
     pipe([x,.975,-3.568],[x,.987,-3.526],.004,0x88887a)
   }
   finish()
-  let update,beds={}
+  let update,beds={},picked={}
   function prepare(){
     if(update)return false
     const signs=nurserySigns(patch,tags)
     update=tendGarden(patch,rail,signs)
-    update(beds)
+    update(beds,picked)
     return true
   }
   // Do not force the greenhouse to load during the opening flyover.
-  prepare.sync=data=>{beds=data;update?.(data)}
+  prepare.sync=(data,bits={})=>{beds=data;picked=bits;update?.(data,bits)}
+  prepare.sync.nearest=(id,x,z)=>{prepare();return update.nearest(id,x,z)}
+  prepare.sync.lift=(plant,progress)=>update?.lift(plant,progress)
   return prepare
 }
 
@@ -326,29 +328,62 @@ function seedling(){
   }
   return sprout
 }
+// A tray of lettuces can overlap the end of the cabbage bed by several
+// centimetres. The authored species identifies the right bed despite jitter.
+const home={tomato:'tomatoes',plum:'tomatoes',pepper:'peppers',gold:'peppers',
+  savoy:'cabbage',red:'cabbage',lettuce:'lettuce',carrot:'carrots',basil:'basil'}
+const grips={grain:.31,carrot:.083,basil:.14,sunflower:.39}
 export function tendGarden(patch,rail,signs){
   plantCrops(patch,rail)
-  const initial=patch.children.filter(n=>n.name.startsWith('Garden · ')).map(mesh=>{
-    const slots=[]
+  const sequence={}
+  const originals=patch.children.filter(n=>n.name.startsWith('Garden · '))
+  const initial=originals.flatMap(plant=>[plant,...plant.children]).map(mesh=>{
+    const slots=[],type=mesh.name.split(' · ')[1]
+    const vine=mesh.children.some(c=>c.name.startsWith('Ripe · '))
     for(let i=0;i<mesh.count;i++){
       const m=new T.Matrix4()
       mesh.getMatrixAt(i,m)
-      slots.push({m,id:findBed(m.elements[12],m.elements[14]).id})
+      const id=home[type]??findBed(m.elements[12],m.elements[14]).id
+      const slot=vine?null:sequence[id]??0
+      if(!vine)sequence[id]=slot+1
+      slots.push({m,id,slot,type})
     }
-    return {mesh,slots}
+    return {mesh,slots,vine}
   })
   const {material,customDepthMaterial}=initial[0].mesh
   const changed=new Map(),o=new T.Object3D()
   const wet=new T.MeshStandardMaterial({color:0x281a12,roughness:.39})
-  let last=JSON.stringify(gardenBeds.map(()=>false))
-  return beds=>{
-    const key=JSON.stringify(gardenBeds.map(b=>beds[b.id]===undefined?false:beds[b.id]))
+  const standing=new Map()
+  function put(mesh,m,id,slot,type,ripe){
+    if(ripe){
+      const b=gardenBeds.find(b=>b.id===id)
+      const crop=type==='plum'?'tomato':type==='gold'?'pepper':type
+      const grip=mesh.name.startsWith('Ripe · ')?m.elements[13]-b.y:grips[crop]??.112
+      standing.get(id).push({mesh,index:mesh.count,m,id,slot,crop,cultivar:type,
+        u:m.elements[12],v:m.elements[14],y:b.y,grip})
+    }
+    mesh.setMatrixAt(mesh.count++,m)
+  }
+  let last
+  function sync(beds,picked={}){
+    const key=JSON.stringify(gardenBeds.map(b=>[beds[b.id]===undefined?false:beds[b.id],picked[b.id]??0]))
     if(last===key)return
+    lift(null,0)
+    if(last!==undefined)signs(beds)
     last=key
-    signs(beds)
-    for(const {mesh,slots} of initial){
+    for(const {id} of gardenBeds)standing.set(id,[])
+    for(const batch of initial){
+      const {mesh,slots,vine}=batch
+      if(vine){
+        // Original vines stay rooted until the last fruit is collected.
+        // A cleared bed always looks the same on reload and after sowing.
+        mesh.visible=beds[slots[0].id]===undefined
+        continue
+      }
       mesh.count=0
-      for(const slot of slots)if(beds[slot.id]===undefined)mesh.setMatrixAt(mesh.count++,slot.m)
+      for(const {m,id,slot,type} of slots)if(beds[id]===undefined&&!(picked[id]&(1<<slot))){
+        put(mesh,m,id,slot,type,true)
+      }
       mesh.visible=mesh.count>0
       mesh.instanceMatrix.needsUpdate=true
       mesh.boundingSphere=null
@@ -376,11 +411,13 @@ export function tendGarden(patch,rail,signs){
       row.visible=!!bed
       if(!bed)continue
       const [type]=crops[bed.crop],wide=type==='squash'
-      const cols=wide?1:2,rows=Math.round((b.end-b.start)/(wide?1.25:.61))
+      const cols=wide?1:2,rows=gardenTotal(b.id,bed.crop,false)/cols
       const ratio=bed.growth/seeds[bed.crop].days
       row.geometry=ratio?plantLibrary(b.side+1)[type].geometry:seedling()
       row.count=0
       for(let j=0;j<rows;j++)for(let k=0;k<cols;k++){
+        const slot=j*cols+k
+        if(picked[b.id]&(1<<slot))continue
         const x=b.x+(k+.5-cols*.5)*.697
         const z=b.start+(b.end-b.start)*(j+.5)/rows
         const a=x*8.9+z*3.8
@@ -388,10 +425,89 @@ export function tendGarden(patch,rail,signs){
         o.rotation.y=type==='sunflower'?.55*sin(a)-b.side*.78:a
         o.scale.setScalar((ratio?.19+.67*ratio:1)*(.958+.065*sin(7*a))*(wide?.74:1))
         o.updateMatrix()
-        row.setMatrixAt(row.count++,o.matrix)
+        put(row,o.matrix.clone(),b.id,slot,type,ratio===1)
       }
       row.instanceMatrix.needsUpdate=true
       row.boundingSphere=null
     }
   }
+  // The hand stays above the lip of the bed. Extend a telescopic cultivator
+  // for the back rows rather than walking through glass or standing in soil.
+  function nearest(id,x,z){
+    const b=gardenBeds.find(b=>b.id===id)
+    let best=null,distance=Infinity
+    const gx=x-10.2,gz=z+1.8
+    for(const {u,v,y,slot,grip,crop,cultivar} of standing.get(id)??[]){
+      const d=hypot(u-gx,v-gz)
+      if(d>=distance)continue
+      const outside=b.outdoor&&gx*b.side>=3.11
+      let handX=b.side*(b.outdoor?(outside?3.05:1.39):1.04)
+      let handZ=Math.max(-2.55,v)
+      if(b.outdoor&&gz>7.31&&Math.abs(gx-b.x)<1.07){handX=u;handZ=7.17}
+      distance=d
+      best={id,x:10.2+handX,y,z:-1.8+handZ,rootX:10.2+u,rootZ:-1.8+v,
+        slot,grip,crop,cultivar,distance}
+    }
+    return best
+  }
+  const swing=new T.Matrix4(),axis=new T.Vector3()
+  let held,picker
+  function lift(plant,progress){
+    if(!plant||progress<=0||held&&(held.id!==plant.id||held.slot!==plant.slot)){
+      if(held){
+        held.mesh.setMatrixAt(held.index,held.m)
+        held.mesh.instanceMatrix.needsUpdate=true
+        held=null
+      }
+      if(picker)picker.visible=false
+      if(!plant||progress<=0)return
+    }
+    held??=standing.get(plant.id)?.find(row=>row.slot===plant.slot)
+    if(!held)return
+    const {mesh,m,index,u,v,y,grip}=held
+    const dx=plant.x-plant.rootX,dz=plant.z-plant.rootZ
+    const reach=hypot(dx,dz),a=atan2(-dz,-dx)
+    const t=Math.max(0,Math.min(1,(progress-.2)/.8)),pull=t*t*(3-2*t)
+    const height=.15*pull+.044*sin(PI*pull)
+    swing.makeRotationAxis(axis.set(-cos(a),0,sin(a)),.17*sin(PI*t)).multiply(m)
+    swing.setPosition(u+dx*pull,m.elements[13]+height,v+dz*pull)
+    mesh.setMatrixAt(index,swing)
+    mesh.instanceMatrix.needsUpdate=true
+    if(reach>.16){
+      picker??=cultivator(patch)
+      picker.visible=true
+      picker.position.set(u+dx,y+grip+height,v+dz)
+      picker.rotation.y=a
+      picker.scale.z=Math.max(.018,reach*Math.min(1,progress*5)*(1-pull))
+    }
+  }
+  sync({})
+  return Object.assign(sync,{nearest,lift})
+}
+
+// A brass ferrule, two curved steel tines and the sliding hardwood shaft
+// share a single instance buffer, created only on the first long reach.
+function cultivator(group){
+  const mesh=new T.InstancedMesh(rod,new T.MeshStandardMaterial({metalness:.44,roughness:.32}),7)
+  const dummy=new T.Object3D()
+  let i=0
+  function bar(x,y,z,u,v,w,r,color){
+    const d=new T.Vector3(u-x,v-y,w-z)
+    dummy.position.set((u+x)/2,(v+y)/2,(w+z)/2)
+    dummy.scale.set(r,d.length(),r)
+    dummy.quaternion.setFromUnitVectors(up,d.normalize())
+    dummy.updateMatrix()
+    mesh.setMatrixAt(i,dummy.matrix)
+    mesh.setColorAt(i++,new T.Color(color))
+  }
+  bar(0,0,0,0,0,.52,.017,0x98572b)
+  bar(0,0,.48,0,0,.55,.02,0xc08437)
+  bar(0,0,.55,0,0,.92,.012,0x989790)
+  for(const s of [-1,1]){
+    bar(0,0,.92,.051*s,0,.954,.008,0xd3d9e0)
+    bar(.051*s,0,.954,.038*s,-.044,1.048,.008,0xd3d9e0)
+  }
+  mesh.castShadow=mesh.receiveShadow=true
+  group.add(mesh)
+  return mesh
 }

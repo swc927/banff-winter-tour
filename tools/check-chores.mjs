@@ -9,7 +9,7 @@ import {tendGarden} from '../src/garden.js'
 import {stableAnimals} from '../src/stalls.js'
 import {addLife} from '../src/life.js'
 import {addFields} from '../src/holdings.js'
-import {createGame,loadGame,landAction,act,seeds} from '../src/homestead.js'
+import {createGame,loadGame,landAction,act,seeds,bedCount} from '../src/homestead.js'
 
 const approach={
   horse:[[-4.86,6],[-4.86,2.84]],cattle:[[4.13,5],[4.13,2.67]],sheep:[[-.76,1.8]],
@@ -32,8 +32,8 @@ for(const rail of [false,true]){
   const stable=stableAnimals(yard,rail)
   for(const h of world.holdings)h.prepare()
   const rooms=destinations(rail)
-  const count=()=>patch.children.filter(m=>m.isInstancedMesh&&m.visible).reduce((n,m)=>n+m.count,0)
-  assert.equal(count(),106)
+  const count=()=>patch.children.flatMap(m=>[m,...m.children]).filter(m=>m.isInstancedMesh&&m.visible).reduce((n,m)=>n+m.count,0)
+  assert.equal(count(),154)
   let frames=0
   for(const def of yardIds(rail)){
     const {id,kind,site}=def
@@ -61,12 +61,38 @@ for(const rail of [false,true]){
     for(let i=1;i<all.length;i++)assert(all[i-1].distance<=all[i].distance)
     const t=nearby.find(t=>t.id===id)
     assert(t,id+' outside reach at '+[where.x,where.z])
-    const result=landAction(game,v,t,0,true)
-    assert(result.ok,id+' '+result.message)
-    assert(result.message)
-    yardSync(world,rail,game)
-    if(kind==='garden')assert.equal(game.yards[v][id],null)
-    else{
+    if(kind==='garden'){
+      const {total}=bedCount(game,v,id)
+      stick.set(0,0)
+      for(let slot=0;slot<total;slot++){
+        const p=walker.state(),garden=world.lamps.garden
+        const root=garden.nearest(id,p.x,p.z)
+        const start=count()
+        assert(root)
+        let complete=false
+        assert(walker.pick({...root,kind,lift:n=>garden.lift(root,n),commit(){
+          const result=landAction(game,v,t,0,true,root.slot)
+          assert(result.ok&&result.message)
+          yardSync(world,rail,game)
+          return true
+        },finish:ok=>{complete=ok}}))
+        for(let step=0;step<300&&walker.picking();step++){
+          walker.advance(1/30,keys,stick,true)
+          walker.pose(cam,.6,1,1/30)
+        }
+        assert(complete,id+' not reachable, root '+root.slot)
+        const clearVines=slot+1===total&&['tomatoes','peppers'].includes(id)
+        assert.equal(count(),start-1-(clearVines?8:0))
+        assert.deepEqual(loadGame(game),game)
+      }
+      assert.equal(game.yards[v][id],null)
+    }else{
+      const total=kind==='fruit'?bedCount(game,v,id).total:1
+      for(let i=0;i<total;i++){
+        const result=landAction(game,v,t,0,true,i)
+        assert(result.ok&&result.message,id+' '+result.message)
+        yardSync(world,rail,game)
+      }
       assert(!landAction(game,v,t,0,true).ok)
       if(kind!=='talk')assert(scene.getObjectByName('Daily basket · '+id).visible)
     }
@@ -122,6 +148,6 @@ for(const rail of [false,true]){
     }
   }
   yardSync(world,rail,createGame())
-  assert.equal(count(),106)
+  assert.equal(count(),154)
   console.log(rail?'Train':'Lake',yardIds(rail).length,'interactions on foot,',frames,'steps, 8 beds and 12 varieties')
 }

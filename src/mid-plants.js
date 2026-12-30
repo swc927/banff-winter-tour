@@ -16,10 +16,24 @@ export function clump(type,tint,h){
     return vertex(x+r*cos(a)-side*sin(a),y,z+r*sin(a)+side*cos(a),c,gain)
   }
   function leaf(x,z,y,a,length,rise,w,arch,c,foot,fold=true){
-    const root=foot??vertex(x,y,z,c,.46)
-    const tip=disk(a,length,0,y+rise,c,1.15,x,z)
-    const l=disk(a,.41*length,-w,y+.48*rise+arch,c,.79,x,z)
-    const r=disk(a,.46*length,w,y+.53*rise+arch*.72,c,1.04,x,z)
+    // Carry the coloured petiole and asymmetric leaf roll into the
+    // middle rows without adding a second mesh or any texture fetch.
+    const roll=sin(2.86*a+3*y)
+    const vein=type==='chard'?(roll>0?0xf3ad25:0xe95221):type==='beet'?0xa62944:c
+    const root=foot??vertex(x,y,z,vein,vein===c?.46:.77)
+    const tip=disk(a,length,.18*w*roll,y+rise,c,1.09+.069*roll,x,z)
+    const l=disk(a,.41*length,-w,y+.48*rise+arch+.043*roll,c,.79+.08*roll,x,z)
+    const r=disk(a,.46*length,w,y+.53*rise+arch*.72-.033*roll,c,1.04-.09*roll,x,z)
+    if(type==='squash'){
+      // Round the lobes and keep a narrow petiole down to the vine.
+      const base=disk(a,.07*length,0,y,c,.71,x,z)
+      const edge=disk(a,.75*length,-w*.73,y+rise*.77+arch*.73,c,.86,x,z)
+      const lip=disk(a,.78*length,w*.68,y+rise*.8+arch*.53,c,.93,x,z)
+      const rib=disk(a,.48*length,0,y+rise*.45+arch+.037,c,1.14,x,z)
+      const stem=disk(a,.06*length,.023,y,c,.66,x,z)
+      indices.push(root,stem,base,base,r,rib,base,rib,l,l,rib,edge,edge,rib,tip,tip,rib,lip,lip,rib,r)
+      return
+    }
     if(length<.227||!fold){
       indices.push(root,r,l,l,r,tip)
       return
@@ -64,8 +78,8 @@ export function clump(type,tint,h){
       indices.push(base,right,rib,base,rib,left,left,rib,edge,edge,rib,tip,tip,rib,roll,roll,rib,right)
     }
   }else if(type==='squash'){
-    bulb(-.186,.153,.231,-.054,.846,0xef7313,7)
-    bulb(.236,-.042,.164,-.038,.558,0xff9820,6)
+    bulb(-.186,.153,.231,-.054,.846,0xe86e18,11)
+    bulb(.236,-.042,.164,-.038,.558,0xf78c19,9)
     for(let j=0;j<4;j++){
       const a=turn*(j+.54)/4
       for(const s of [-1,1]){

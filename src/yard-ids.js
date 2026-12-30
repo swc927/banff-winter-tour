@@ -50,3 +50,15 @@ export const gardenBeds=gardens.map(([id],i)=>{
   return {id,side,row,start,end,outdoor,x:side*(outdoor?2.26:1.93),z:(start+end)*.5,
     width:outdoor?1.43:1.53,y:outdoor?.48:.79}
 })
+
+// Original greenhouse stock includes two cultivars per tomato, pepper and
+// cabbage bed. New sowings follow a regular grid scaled to each seed type.
+// Three ripe fruits on each of eight original vines per bed.
+const originalPlants={tomatoes:24,peppers:24,cabbage:9,carrots:25,lettuce:12,basil:20,
+  'kale-west':12,'kale-east':12}
+export function gardenTotal(id,crop,original){
+  const b=gardenBeds.find(b=>b.id===id)
+  if(!b)throw Error('Unknown garden bed')
+  if(original)return originalPlants[id]
+  return crop===8?Math.round((b.end-b.start)/1.25):2*Math.round((b.end-b.start)/.61)
+}

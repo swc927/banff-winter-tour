@@ -33,6 +33,12 @@ const result = await build({
   entryPoints:['src/main.js'], format:'iife', bundle:true, minify:true, write:false,
   plugins:[textures], legalComments:'inline', target:'es2022'
 })
+for(const key of ['leaf_scan','flower_scan','skin_scan','root_scan'])
+  images[key+'.webp']='data:image/webp;base64,'+fs.readFileSync('art/'+key+'.webp','base64')
+for(const crop of ['apple','carrot','squash']){
+  images[crop+'.mesh']=fs.readFileSync('models/'+crop+'.mesh','base64')
+  images['pick-'+crop+'.webp']='data:image/webp;base64,'+fs.readFileSync('art/pick-'+crop+'.webp','base64')
+}
 const poster = name => fs.readFileSync('art/'+name+'-poster.webp').toString('base64')
 const template = fs.readFileSync('src/page.html','utf8')
   .replace('/*farm styles*/',()=>fs.readFileSync('src/farm-desk.css','utf8')+'\n'+fs.readFileSync('src/range.css','utf8'))

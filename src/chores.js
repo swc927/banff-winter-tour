@@ -157,7 +157,8 @@ function basket(group,id){
 }
 export function yardSync(world,rail,game){
   const data=game.yards[+rail]
-  world.lamps.garden(data)
+  world.orchard?.sync(game)
+  world.lamps.garden(data,game.bedPicks?.[+rail])
   let list=baskets.get(world)
   if(!list){list=new Map();baskets.set(world,list)}
   for(const {id,site,kind} of yardIds(rail)){

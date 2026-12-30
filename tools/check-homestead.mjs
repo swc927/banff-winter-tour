@@ -35,7 +35,9 @@ for(const v of [0,1]){
   assert.deepEqual(opening.farms[v].beds.slice(0,3),[null,null,null])
   assert.equal(opening.farms[v].beds[3].crop,v===0?9:8)
   doIt(opening,v,'harvest',3)
-  deny(opening,v,'harvest',3)
+  assert(opening.farms[v].beds[3])
+  assert.equal(opening.bedPicks[v].home3,1)
+  assert.equal(act(opening,v,'harvest',3,0).ok,false)
 }
 doIt(opening,0,'talk',3)
 doIt(opening,1,'gift',3)
@@ -66,13 +68,18 @@ for(const [i,seed] of seeds.entries()){
   }
   for(const v of [0,1]){
     deny(g,v,'water',0)
-    doIt(g,v,'harvest',0)
+    const n=i===8?4:6
+    for(let slot=n-1;slot>=0;slot--){
+      doIt(g,v,'harvest',0,slot)
+      assert.equal(!!g.farms[v].beds[0],slot!==0)
+    }
     deny(g,v,'harvest',0)
   }
-  assert.equal(g.stock[i],2)
+  const total=i===8?8:12
+  assert.equal(g.stock[i],total)
   doIt(g,1,'sell',i)
   deny(g,0,'sell',i)
-  assert.equal(g.coins,30+2*(seed.price-seed.cost))
+  assert.equal(g.coins,30+total*seed.price-2*seed.cost)
   assert(g.coins>30)
 }
 const broke=createGame()

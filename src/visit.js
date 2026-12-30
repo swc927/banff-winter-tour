@@ -3,6 +3,7 @@
 import * as T from 'three'
 import {distanceToBlock} from './acreage.js'
 import {makeWalker} from './walker.js'
+import {pickingMotion} from './reach.js'
 import {clamp} from './elevation.js'
 
 const {sin,cos,abs,hypot}=Math
@@ -89,9 +90,26 @@ export function visitor(){
   let facing=null
   let fields,soil,origin,sites,zone,id,blocks,herd,locals,frameTime=0
   let x=0,z=0,yaw=0,pitch=-.13,face=0,metres=0,velocity=0,camDistance=3.36
-  let eye=false,goal=null,interior=''
+  let eye=false,goal=null,interior='',focus=0,workYaw=null
   const temp=new T.Vector3(),look=new T.Vector3(),delta=new T.Vector3()
+  function cropGround(x,z){
+    if(id==='rows')return soil(x,z)
+    const [p,q]=sites.garden.local(x,z)
+    return id==='main'&&abs(p)<3.12&&abs(q)<4.1?.047:0
+  }
+  const picker=pickingMotion({act},blocked,cropGround)
+  function pick(target){
+    if(!picker.pick(target))return false
+    goal=facing=null
+    const [u,v]=sites.garden.local(target.x,target.z)
+    // Show the working side. Inside the greenhouse, look down the clear
+    // aisle instead of sending the camera through one of the raised beds.
+    workYaw=target.kind==='garden'&&abs(u)<1.15&&v<4.1?(v<1?0:Math.PI):
+      Math.atan2(x-target.x,z-target.z)+1.47
+    return true
+  }
   function start(world,rail,holding,key,plot){
+    picker.cancelPick()
     world.scene.add(root)
     act?.(null);facing=null
     sites=destinations(rail)
@@ -115,15 +133,17 @@ export function visitor(){
     }
     yaw=face=zone.a;pitch=plot?-.23:-.13;velocity=metres=0;goal=null;eye=false;interior=''
     ;[x,z]=zone.at(0,zone.start)
-    camDistance=3.36
+    camDistance=3.36;focus=0;workYaw=null
     root.visible=true
   }
   function position(a,b,angle){
     if(blocked(a,b))return false
+    picker.cancelPick()
     x=a;z=b;yaw=face=angle;pitch=-.31;goal=null;velocity=0
     return true
   }
   function perform(action,target){
+    picker.cancelPick()
     goal=null
     facing=target?Math.atan2(x-target.x,z-target.z):yaw
     act(action,target?.kind)
@@ -143,10 +163,11 @@ export function visitor(){
     return false
   }
   function steer(dx,dy){
-    goal=null
+    goal=null;workYaw=null;focus=0
     yaw-=dx;pitch=clamp(pitch-dy,-.86,.58)
   }
   function go(destination){
+    picker.cancelPick()
     if(goal!==null){goal=null;return}
     if(destination)zone=sites[destination]
     // A manual walk can arrive at a different doorway than its starting point.
@@ -167,6 +188,15 @@ export function visitor(){
     let side=down('KeyD')-down('KeyA')+stick.x
     const turn=down('ArrowLeft')-down('ArrowRight')
     if(turn||side||f)goal=null
+    const approach=picker.step(dt,x,z,face,turn||side||f)
+    if(approach){
+      x+=approach.dx;z+=approach.dz;face=approach.face
+      const dist=hypot(approach.dx,approach.dz)
+      metres+=dist
+      velocity+=((dt?dist/dt:0)-velocity)*(1-Math.exp(-22*dt))
+      frameTime+=dt
+      return
+    }
     yaw+=turn*dt*1.9
     let cap=Infinity
     if(goal!==null){
@@ -220,26 +250,31 @@ export function visitor(){
     root.position.set(x,h,z).add(origin);root.rotation.y=face
     update(frameTime,metres,velocity,wind,id==='rows'?soil:undefined)
     const rise=.013*Math.sin(metres*9.0)*Math.min(1,velocity)
-    look.copy(root.position);look.y+=eye?1.58+rise:1.24
-    delta.set(sin(yaw)*cos(pitch),-sin(pitch),cos(yaw)*cos(pitch))
-    let distance=3.36*zoom
+    focus=clamp(focus+dt*(picker.picking()&&workYaw!==null?2.1:-2.1))
+    const blend=focus*focus*(3-2*focus),angle=(workYaw??yaw)-yaw
+    const pan=yaw+blend*Math.atan2(sin(angle),cos(angle))
+    const tilt=pitch+(-.32-pitch)*blend
+    look.copy(root.position);look.y+=T.MathUtils.lerp(eye?1.58+rise:1.24,.93,blend)
+    delta.set(sin(pan)*cos(tilt),-sin(tilt),cos(pan)*cos(tilt))
+    let distance=T.MathUtils.lerp(eye?0:3.36*zoom,2.48,blend)
     // Pull the camera in at a wall or a gate. Near a wall the visitor
     // sees through their own eyes instead of the inside of their hood.
     for(let d=.1;d<distance;d+=.08){
-      const cx=x+delta.x*d,cz=z+delta.z*d,cy=1.24+delta.y*d
+      const cx=x+delta.x*d,cz=z+delta.z*d,cy=look.y-root.position.y+delta.y*d
       if(cy<.35||(id==='rows'&&cy+h<soil(cx,cz)+.39)||(porch&&cy>2.08)||((glass||barn)&&cy>(glass?2.37:2.81))||
         blocks.some(b=>cy<b.h+.26&&inside(cx,cz,b,.18))){
         distance=Math.max(0,d-.1);break
       }
     }
     camDistance=Math.min(distance,camDistance+dt*5)
-    root.visible=!eye&&camDistance>.84
+    root.visible=(!eye||focus>0)&&camDistance>.84
     if(root.visible)cam.position.copy(look).addScaledVector(delta,camDistance)
     else{cam.position.copy(root.position);cam.position.y+=1.58+rise}
-    cam.rotation.set(pitch,yaw,0,'YXZ')
+    cam.rotation.set(tilt,pan,0,'YXZ')
     return (eye?66:55)*Math.min(1.48,Math.max(1,1.19/cam.aspect))
   }
   function shot(key,t,first){
+    picker.cancelPick()
     const g=sites[key]
     const d=Math.min(t*1.54,g.start-g.end)
     ;[x,z]=g.at(0,g.start-d)
@@ -253,7 +288,9 @@ export function visitor(){
     if(first==='stalls'){eye=true;yaw+=.96+.27*Math.sin(t-.9);pitch=-.061}
     if(first==='kitchen'){eye=true;yaw+=.94+.27*Math.sin(t-.9);pitch=-.18}
   }
-  return {root,start,steer,go,advance,pose,shot,perform,position,stop(){goal=null;root.removeFromParent()},
-    switchEye(){eye=!eye},state(){return {x,z,yaw,eye,inside:interior,auto:goal!==null,
+  return {root,start,steer,go,advance,pose,shot,perform,position,
+    pick,picking:picker.picking,cancelPick:picker.cancelPick,
+    stop(){picker.cancelPick();goal=null;root.removeFromParent()},
+    switchEye(){eye=!eye;workYaw=null;focus=0},state(){return {x,z,yaw,eye,inside:interior,auto:goal!==null,
       entered:!!interior||zone.local(x,z)[1]<zone.door,metres}}}
 }

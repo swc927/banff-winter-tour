@@ -1,8 +1,8 @@
 # Visual field notes
 
-The farm game uses original characters and stories. The four sections per plot, watering cycle, one-basket yield and daily work at neighbouring farms are gameplay choices. Growth times, family milestones, crop prices and animal care are fictional game rules. The leaf surfaces, veins and wind response are generated in code.
+The farm game uses original characters and stories. The four sections per plot, watering cycle, one-unit yield per pick and daily work at neighbouring farms are gameplay choices. Growth times, family milestones, crop prices and animal care are fictional game rules. The geometry and wind response are generated in code. [Photo credits](PHOTO_CREDITS.md) covers the real surface maps and three scanned models used in the harvest.
 
-The viewer renders an original 3D scene. The films informed the composition, lighting and motion. No YouTube frames, sound or music are embedded. The two surface scans used for materials are credited below. The dates below refer to inspection on 29 December 2026. No flight track or calibrated lens data accompanied the video.
+The viewer renders an original 3D scene. The films informed the composition, lighting and motion. No YouTube frames, sound or music are embedded. The original landscape materials are credited below. The dates below refer to inspection on 29 December 2026. No flight track or calibrated lens data accompanied the video.
 
 | Reference | Observation and use | Limits |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ The viewer renders an original 3D scene. The films informed the composition, lig
 
 The field layouts, windbreaks, machinery and cultivated slopes are original additions to the two winter landscapes. The field sizes are measured within the 3D model. The lake map contains 247,933 m² of planted beds and the train map contains 352,632 m². The 12 crops appear together at maturity so visitors can compare them from above and on foot. This is a fictional harvest season. The films and terrain data do not document farms at these sites or a local growing calendar.
 
-Close-ups use original procedural plant models. Leaf veins, petal ridges, fruit skins, sunflower florets and the fine texture of cultivated soil are generated in the viewer. The same plant stays in place as the camera moves in. The close-up view illustrates the crops artistically, with simplified growth and wind motion.
+Close-ups use original procedural plant models. Photographed veins, petals, skin and roots supply fine relief, highlights and colour variation. The viewer generates sunflower florets and cultivated soil. The same plant stays in place as the camera moves in. The close-up view illustrates the crops artistically, with simplified growth and wind motion.
 
 ## Data and attribution
 

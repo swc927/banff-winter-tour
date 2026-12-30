@@ -238,7 +238,7 @@ export function makeWalker(){
     if(action){
       // Keep both feet planted as the hips travel back and the shoulders
       // turn over the working hand. The gaze arrives ahead of the wrist.
-      hip.position.x-=.32*action.sink
+      hip.position.x+=action.shift-.32*action.sink
       hip.position.y-=action.sink
       hip.position.z+=.022*action.reach
       torso.rotation.z-=action.lean
@@ -260,9 +260,13 @@ export function makeWalker(){
       const arc=-s*elbow
       palm.position.copy(a).add(swing.set(.046+(.211+.036*brisk)*arc+.011*breath,
         -.551+.056*arc*arc+.029*arc+.038*brisk,s*(.078+.013*arc)))
+      palm.rotation.y=0
       palm.rotation.z=.21*arc+.088*brisk
       if(action)work.pose(leg,a)
-      solve(leg.upper,leg.sleeve,a,palm.position,.306,.277,axis.set(-1,-.39,.247*s))
+      // Lower the elbow pole while reaching overhead. Keeping the original
+      // pole can flip the joint as the forearm crosses shoulder height.
+      const high=s===1&&action?action.overhead:0
+      solve(leg.upper,leg.sleeve,a,palm.position,.306,.277,axis.set(-1+.7*high,-.39-.68*high,.247*s))
     }
   }
   update(0,0,0,1)

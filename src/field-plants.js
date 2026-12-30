@@ -7,7 +7,7 @@ export {setBreeze} from './crops.js'
 const {sin,cos,sqrt,PI}=Math,turn=2*PI,golden=2.399963
 const radial=(a,d,y)=>[d*cos(a),y,d*sin(a)]
 const root=[0,-.025,0]
-const stem=0,blade=1,ribbon=3,palmate=4,fixed=-7,fruitSkin=-2,disc=-3,petal=-4,ear=-5,spike=-6
+const stem=0,blade=1,ribbon=3,palmate=4,narrow=5,taproot=-8,fixed=-7,fruitSkin=-2,disc=-3,petal=-4,ear=-5,spike=-6
 
 function fieldFinish(){
   const m=gardenFinish(),base=m.onBeforeCompile
@@ -36,7 +36,7 @@ function fieldFinish(){
       }
     `).replace('#include <metalnessmap_fragment>',`
       #include <metalnessmap_fragment>
-      if(blade.z<-2.5)roughnessFactor=.62;
+      if(blade.z<-2.5&&skin==0.)roughnessFactor=.62;
     `)
   }
   return m
@@ -67,7 +67,11 @@ function leek(p){
 }
 
 function greens(p,chard){
-  if(!chard)p.bulb([0,-.012,0],.078,.097,0x842139,5,.038,8,15)
+  if(!chard){
+    p.bulb([0,-.012,0],.078,.097,0x842139,5,.038,8,15,taproot)
+    p.stick([0,-.094,0],[.017,-.155,.004],.018,0x8e3340,.006,6,fixed)
+    p.stick([.017,-.155,.004],[.009,-.197,.013],.006,0x9c5646,.001,4,fixed)
+  }
   const n=chard?14:12
   const tone=chard?[0x246132,0x447c33,0x276d35]:[0x39552c,0x6a7835,0x46702f]
   for(let k=0;k<n;k++){
@@ -93,7 +97,8 @@ function greens(p,chard){
       const wave=sin(28.7*t+phase+u*2.57),edge=u*u
       const curl=marginCurl(t,u,phase)
       const side=u*w*(1+.134*wave*edge+.135*curl)
-      const fold=w*(edge*(.41+.21*wave)+.11*sin(k+t*6.1)*u+.068*sin(11*u+7*t)*u+.157*curl+.065*sin(34*t-8*Math.abs(u)+phase)*u)
+      const ribs=sin(37*t-8*Math.abs(u)-1.56*u+.19*phase)
+      const fold=w*(edge*(.39+.21*wave)+.11*sin(k+t*6.1)*u+.068*sin(11*u+7*t)*u+.157*curl+.091*ribs*Math.abs(u))
       return [...axis(.25+.75*t,side,fold),tone[k%3],.59+.43*t+.13*edge+.12*wave*Math.abs(u)]
     })
   }
@@ -137,9 +142,9 @@ function squash(p){
       // lifts on its vein and sags between veins and towards its point.
       p.grid(5,16,palmate,(t,q)=>{
         const u=q*2-1,angle=u*2.2,lobe=cos(4*PI*u)+.28*sin(29*PI*u+3*j)*t*t
-        const r=(.004+t)*(.25-.119*u*u)*(1+.134*lobe+.04*sin(7*u+j))
+        const r=(.004+t)*(.25-.119*u*u)*(1+.16*lobe+.04*sin(7*u+j))
         const x=r*cos(angle),z=r*sin(angle)
-        const y=.055*sin(PI*t)-.086*t*t+.017*t*lobe+.022*t*sin(5*u+j)+.008*t*sin(23*u+18*t+j)
+        const y=.055*sin(PI*t)-.086*t*t+.024*t*lobe+.022*t*sin(5*u+j)+.008*t*sin(23*u+18*t+j)
         return [leaf[0]+x*b-z*d,leaf[1]+y,leaf[2]+x*d+z*b,s>0?0x49852c:0x306b34,.61+.34*t+.092*lobe+.052*sin(8*q+j)]
       })
     }
@@ -217,15 +222,28 @@ function grain(p){
     p.stick(node(0),node(1),.006,0xbd9c42,.003,3)
     for(let i=0;i<2;i++){
       const angle=a+PI*i+.13
-      p.leaf(node(.44+i*.29),angle,.122+.048*p.r(),.057-i*.029,.017,i?0xdfb846:0xc4912c,.065,.26,0,4,1,stem)
+      p.leaf(node(.44+i*.29),angle,.122+.048*p.r(),.057-i*.029,.017,i?0xdfb846:0xc4912c,.065,.26,.038,4,p.detail?2:1,narrow)
     }
     const [x,y,z]=node(1)
     p.grid(8,3,ear,(t,q)=>{
-      const w=.019*sin(PI*t)**.68*(1+.29*cos(8*t*PI+turn*q))+.0027
+      const w=(p.detail?.01:.016)*sin(PI*t)**.68*(1+.17*cos(8*t*PI+turn*q))+.0027
       const side=bend*t*(.55+.45*t),angle=q*turn+2*t
       return [x+w*cos(angle)+side*b,y+.156*t,z+w*sin(angle)+side*d,
         k%3?0xe6b145:0xf4c957,.75+.37*t+.18*cos(8*t*PI+turn*q)]
     })
+    // Alternating pairs of swollen grains nest along the bent rachis.
+    // Each glume has a darker keel and a narrow shoulder at the awn.
+    if(p.detail)for(let i=0;i<14;i++){
+      const v=.07+.057*i,theta=a+PI*i+.49*sin(i*1.72)
+      const width=(.007+.002*sin(PI*v))*(1-.27*v)
+      p.grid(3,5,ear,(t,q)=>{
+        const s=v+.206*t,phi=q*turn
+        const drift=bend*s*(.55+.45*s),off=.006+.017*t-.005*t*t
+        const w=width*sin(PI*t)**.63
+        return [x+drift*b+off*cos(theta)+w*cos(phi),y+.156*s,
+          z+drift*d+off*sin(theta)+w*sin(phi),i%3?0xeac063:0xcd9242,.61+.54*t+.13*cos(phi-theta)]
+      },true)
+    }
     // Slender awns grow from successive spikelets along the bent ear.
     for(let j=0;j<7;j++)p.grid(1,1,stem,(t,q)=>{
       const base=.19+.108*j,r=bend*base*(.55+.45*base)+.048*t
@@ -245,7 +263,7 @@ function lavender(p){
     p.stick(node(0),node(1),.004,0x648364,.002,3)
     for(let j=0;j<6;j++){
       const angle=a+1.96*j
-      p.leaf(node(.105+j*.117),angle,.101+.035*p.r(),.064,.015,j%2?0x65845d:0x809c77,.028,.33,0,2,1,stem)
+      p.leaf(node(.105+j*.117),angle,.101+.035*p.r(),.064,.015,j%2?0x65845d:0x809c77,.028,.33,.042,p.detail?4:2,p.detail?2:1,narrow)
     }
     const [x,y,z]=node(1)
     if(p.detail)for(let floret=0;floret<24;floret++){
@@ -253,8 +271,9 @@ function lavender(p){
       const base=.015+.01*sin(PI*t),tip=.004+.005*sin(PI*t)
       const cx=x+r*.123*t*b+base*cos(u),cz=z+r*.123*t*d+base*sin(u)
       p.grid(1,7,spike,(v,q)=>{
-        const f=v,ray=turn*q,off=tip*(.48+.54*f+.17*f*sin(3*ray+u))
-        return [cx+.01*f*cos(u)+off*cos(ray),y+h*t+.012*f+.002*sin(3*ray+u),cz+.01*f*sin(u)+off*sin(ray),
+        const f=v,ray=turn*q,lip=.5+.5*cos(ray-u)
+        const off=tip*(.41+.59*f+.23*f*sin(3*ray+u))
+        return [cx+.013*f*cos(u)+off*cos(ray),y+h*t+(.014-.008*lip)*f+.003*sin(3*ray+u),cz+.013*f*sin(u)+off*sin(ray),
           floret%3?0xab77df:0x8760cc,.58+.58*f]
       })
     }

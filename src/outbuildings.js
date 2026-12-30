@@ -310,6 +310,11 @@ export function buildings(group,id,site){
     shades.patch(x,z,w*1.5,d,.46)
   }
   function appleTree(x,z){
+    // Low fruit is within reach. Higher fruit stays on the canopy.
+    const sign=x>10?-1:1
+    stem([x+.09,1.17,z],[x+.79*sign,1.63,z],.027,0x493226)
+    stem([x+.79*sign,1.63,z],[x+.79*sign,1.54,z],.006,0x553d25)
+    group.userData.apples.push([x+.79*sign,1.49,z])
     function limb(ax,ay,az,heading,len,level){
       const end=[ax+len*Math.cos(heading),ay+len*(level===3?.617:.87+r()*.9),az+len*Math.sin(heading)]
       const thickness=[.015,.033,.057,.094][level]
@@ -360,6 +365,7 @@ export function buildings(group,id,site){
   }else{
     shed(-3.15,-8,3.7,2.77,1.838,4.5,0x7c3529)
     shed(2.6,-2.91,1.13,.953,.53,1.3,0x72513a,.33,true)
+    group.userData.apples=[[-1.92,.86,-1.07]]
     for(const x of [-5.8,-3.8,5.8])for(const z of [-3.3,1.1,5.44])appleTree(x+r()*.44,z)
     for(const x of [8.7,12.45])for(let i=0;i<5;i++)appleTree(x,-10.9+i*4.27)
     for(const x of [-2.26,-1.448])crate(x,-1.26)

@@ -28,7 +28,7 @@ export function cropPlan(rail){
   const plan=new T.DataTexture(data,704,1152)
   plan.needsUpdate=true
   const cultivated=new T.DataTexture(new Uint8Array(16*plots.length),4,plots.length)
-  return {planting:{value:plan},cultivated:{value:cultivated},foliage:{value:crops.map(k=>new T.Color(k[2]))}}
+  return {planting:{value:plan},cultivated:{value:cultivated},clearedRows:{value:null},foliage:{value:crops.map(k=>new T.Color(k[2]))}}
 }
 
 export const tilth=`
@@ -74,15 +74,34 @@ if(rural.x>0.&&rural.y>0.&&rural.x<704.&&rural.y<1152.){
       vec4 state=texelFetch(cultivated,ivec2(quarter,int(cell.y*.5)),0);
       int crop=max(0,int(state.r*255.+.5)-1);
       float filled=step(.001,state.r),age=state.g;
+      float pitch=crop==8?1.55:.88;
+      float spacing=crop==8?1.6:(crop==10?.62:.74);
+      float across=(t-2.)/pitch;
+      float row=floor(across),slot=floor(u.y/spacing+.5);
+      bool splitCrop=state.a>.5;
+      // Unmodified plots avoid this lookup entirely. At a seam the zero
+      // slot belongs to the positive half, including its subpixel jitter.
+      if(state.a>.001&&state.a<.999&&row>=0.&&!(splitCrop&&slot==0.&&u.y<0.)){
+        int part=4*int(cell.y*.5)+int(step(0.,u.x))+2*int(step(0.,splitCrop?u.y:slot));
+        int span=int(texelFetch(clearedRows,ivec2(0,part),0).r*255.+.5);
+        int station=slot<0.?-1-int(slot):int(slot);
+        int idx=int(row)*span+station;
+        if(station<span&&idx<8168){
+          int flag=1<<(idx&7);
+          int cleared=int(texelFetch(clearedRows,ivec2(3+(idx>>3),part),0).r*255.+.5);
+          if((cleared&flag)!=0){
+            int plantedAgain=int(texelFetch(clearedRows,ivec2(1024+(idx>>3),part),0).r*255.+.5);
+            filled=(plantedAgain&flag)!=0?1.:0.;
+            age=texelFetch(clearedRows,ivec2(1,part),0).r;
+            state.b=filled*texelFetch(clearedRows,ivec2(2,part),0).r;
+          }
+        }
+      }
       float canopySize=filled*(.18+.82*age);
       // Recently watered soil has a darker body and broken, low highlights.
       float wetness=state.b*clamp(.85+.27*fine.r+.32*dust.g,.45,1.);
       soil*=1.-.57*wetness;
       soil+=vec3(.14,.18,.23)*wetness*(.04+.76*pow(spec,21.))*(.22+.78*clod);
-      float pitch=crop==8?1.55:.88;
-      float spacing=crop==8?1.6:(crop==10?.62:.74);
-      float across=(t-2.)/pitch;
-      float row=floor(across),slot=floor(u.y/spacing+.5);
       vec2 offset=vec2(fract(across)-.5,u.y/spacing-slot);
       float crown=abs(offset.x+.061*chips.r+.067*fine.g+.045*dust.g);
       float along=abs(offset.y+.16*fine.b);
@@ -107,7 +126,7 @@ if(rural.x>0.&&rural.y>0.&&rural.x<704.&&rural.y<1152.){
         vec2 corner=rural+(sideways?margin.yx:margin);
         float planted=step(9.5,texelFetch(planting,ivec2(corner),0).r*255.);
         vec2 delta=nominal-(rnd-.5)*vec2(.104,.16);
-        if(slot==0.)delta.y-=.12*state.a;
+        if(slot==0.&&splitCrop)delta.y-=.12;
         float size=(.82+.32*rnd.y)*(crop==8?1.85:(crop==4||crop==5?.75:1.));
         size*=max(.3,canopySize);
         vec2 toward=sideways?sun.zx:sun.xz;

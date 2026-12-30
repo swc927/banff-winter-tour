@@ -1,7 +1,8 @@
 // One household across the two valleys. Only a deliberate sleep advances time.
 // Keep saves independent of cameras, scene graphs, browser clocks and DOM state.
 import {crops,estates} from './acreage.js'
-import {yardIds} from './yard-ids.js'
+import {grid,pickCount,pickOne,subtractPicks} from './picking.js'
+import {gardenTotal,yardIds} from './yard-ids.js'
 
 export const rules={wage:8,petCost:1,bond:5,hearts:8,date:3,marry:6,wedding:24,kids:2}
 export const dogName='Pip'
@@ -75,6 +76,7 @@ export function childStage(kid){
 export function createGame(){
   return {
     version:1,day:1,coins:30,worked:false,fields:[{},{}],yards:[{},{}],
+    picks:[{},{}],infill:[{},{}],bedPicks:[{},{}],gathered:seeds.map(()=>0),
     farms:starter.map(crop=>({
       beds:[null,null,null,{crop,growth:seeds[crop].days,watered:false}],
       animals:animals.map(()=>null)
@@ -93,7 +95,7 @@ export function loadGame(input){
   const valid=ok=>{if(!ok)throw Error('Invalid farm save. Choose a Banff farm save file.')}
   let g=input
   if(typeof input==='string'){
-    valid(input.length<=65536)
+    valid(input.length<=786432)
     try{g=JSON.parse(input)}catch{valid(false)}
   }
   function shape(x,keys){
@@ -113,7 +115,10 @@ export function loadGame(input){
   // The original v1 save omits both sparse ledgers. Missing quarters retain
   // their original crop. An explicit null denotes a harvested, empty plot.
   const expanded=g&&Object.hasOwn(g,'fields')
-  shape(g,'version day coins worked farms stock pet friends dating dateDay spouse kids'+(expanded?' fields yards':''))
+  const individual=g&&Object.hasOwn(g,'picks')
+  valid(!individual||expanded)
+  shape(g,'version day coins worked farms stock pet friends dating dateDay spouse kids'+(expanded?' fields yards':'')+
+    (individual?' picks infill bedPicks gathered':''))
   valid(g.version===1)
   const save=createGame()
   const day=save.day=number(g.day,10000000,1)
@@ -161,7 +166,6 @@ export function loadGame(input){
     save.yards=list(g.yards,2,(raw,v)=>readLand(raw,v,false))
     limit+=growing*(day-1)*Math.max(...seeds.map(s=>s.price))
   }
-  save.coins=number(g.coins,limit)
   let goods=0
   save.farms=list(g.farms,2,(f,valley)=>{
     shape(f,'beds animals')
@@ -186,6 +190,85 @@ export function loadGame(input){
     })
     return {beds,animals:herd}
   })
+  if(individual){
+    // Bind progress to real, ripe plant locations. A saved action in flight
+    // contains only completed pulls. Never deserialize a pending reward.
+    const sparse=(raw,read)=>list(raw,2,(obj,v)=>{
+      valid(obj&&typeof obj==='object'&&!Array.isArray(obj))
+      return Object.fromEntries(Object.entries(obj).map(([id,b])=>[id,read(v,id,b)]))
+    })
+    const field=(v,id)=>{
+      const target=fieldTarget(v,+id)
+      valid(target&&String(target.id)===id)
+      const bed=planting(save,v,target)
+      valid(bed&&bed.growth===seeds[bed.crop].days)
+      return bed.crop
+    }
+    const possible=seeds.map(()=>0)
+    for(const v of [0,1]){
+      // The initial harvest can only come from a starter bed, a cleared
+      // section or marked locations. Count the old variety after replanting.
+      const key=starter[v],bed=save.farms[v].beds[3]
+      if(bed?.crop!==key||bed.growth<seeds[key].days)possible[key]+=key===8?4:6
+      for(const id of Object.keys(save.fields[v])){
+        const {seed}=fieldTarget(v,+id)
+        possible[seed]+=pickCount(v,+id,seed).total
+      }
+      for(const id of Object.keys(save.yards[v])){
+        const t=chores[v].get(id)
+        if(t.kind==='garden'&&t.seed>=0)possible[t.seed]+=gardenTotal(id,t.seed,true)
+      }
+    }
+    save.picks=sparse(g.picks,(v,id,bits)=>{
+      const {picked,remaining}=pickCount(v,+id,field(v,id),bits)
+      valid(picked>0&&(remaining||Object.hasOwn(g.infill[v],id)))
+      possible[field(v,id)]+=picked
+      return bits
+    })
+    save.infill=sparse(g.infill,(v,id,a)=>{
+      shape(a,'bits growth watered')
+      const key=field(v,id),bits=save.picks[v][id]
+      valid(bits&&pickCount(v,+id,key,a.bits).picked>0)
+      subtractPicks(v,+id,key,bits,a.bits)
+      return {bits:a.bits,growth:number(a.growth,Math.min(day-1,seeds[key].days-1)),watered:flag(a.watered)}
+    })
+    save.bedPicks=sparse(g.bedPicks,(v,id,mask)=>{
+      const {total}=bedCount(save,v,id)
+      valid(total>0)
+      number(mask,2**total-2,1)
+      const t=chores[v].get(id),n=countMask(mask)
+      if(t?.value&&save.yards[v][id]===undefined)limit+=t.value*n
+      else{
+        const b=t?planting(save,v,t):save.farms[v].beds[+id[4]]
+        possible[b.crop]+=n
+      }
+      return mask
+    })
+    // The original allowance covers the final item in each finished bed.
+    // Earlier items are recorded separately, including ones sold or gifted.
+    // Regrown gaps no longer need location bits. Account for their yield
+    // even if the entire original section now looks untouched again.
+    save.gathered=list(g.gathered,seeds.length,(n,i)=>{
+      const cycles=Math.floor((day-1)/seeds[i].days)
+      if(n>possible[i]&&cycles){
+        let spaces=plots*6+16*25
+        for(const {plots} of estates)for(const plot of plots)for(let q=0;q<4;q++){
+          const {rows,span}=grid(plot,q,i)
+          spaces+=rows*span
+        }
+        possible[i]+=cycles*spaces
+      }
+      extra[i]+=number(n,possible[i])
+      limit+=n*seeds[i].price
+      return n
+    })
+    for(const v of [0,1])for(const t of chores[v].values()){
+      if(t.kind==='fruit')limit+=(19*(day-1+Number(!!save.yards[v][t.id])))*t.value
+      if(t.kind==='garden'&&t.seed<0&&Object.hasOwn(save.yards[v],t.id))
+        limit+=(gardenTotal(t.id,t.seed,true)-1)*t.value
+    }
+  }
+  save.coins=number(g.coins,limit)
   save.stock=list(g.stock,seeds.length,(n,i)=>{
     number(n,(plots+growing)*(day-1)+extra[i]+Number(starter.includes(i))-ripe[i])
     ripe[i]+=n
@@ -282,7 +365,22 @@ function sleep(g){
     })
   }
   for(const v of [0,1]){
-    for(const [id,target] of chores[v])if(target.kind!=='garden')delete g.yards[v][id]
+    for(const [id,target] of chores[v])if(target.kind!=='garden'){
+      delete g.yards[v][id]
+      delete g.bedPicks[v][id]
+    }
+    for(const [id,a] of Object.entries(g.infill[v])){
+      if(!a.watered)continue
+      a.watered=false
+      const key=planting(g,v,fieldTarget(v,+id)).crop
+      if(++a.growth===seeds[key].days){
+        const next=subtractPicks(v,+id,key,g.picks[v][id],a.bits)
+        if(next.picked)g.picks[v][id]=next.bits
+        else delete g.picks[v][id]
+        delete g.infill[v][id]
+        harvest++
+      }
+    }
     for(const b of [...Object.values(g.fields[v]),...Object.values(g.yards[v])]){
       if(!b?.watered)continue
       b.watered=false
@@ -307,7 +405,8 @@ function sleep(g){
   return 'Day '+g.day+(changes.length?' · '+changes.join(' · '):' · A fresh morning')
 }
 
-export function act(g,valley,action,i=0,choice=0){
+export function act(g,valley,action,i=0,choice){
+  if(action==='plant'&&choice===undefined)choice=0
   const reason=status(g,valley,action,i,choice)
   if(reason)return {ok:false,message:reason}
   const farm=g.farms[valley]
@@ -328,9 +427,10 @@ export function act(g,valley,action,i=0,choice=0){
       break
     case 'harvest':{
       const {crop}=farm.beds[i]
-      g.stock[crop]++
-      farm.beds[i]=null
-      message=seeds[crop].name+' added to your basket.'
+      const next=pickBed(g,valley,'home'+i,choice)
+      if(!next)return {ok:false,message:'Already picked'}
+      if(!next.remaining)farm.beds[i]=null
+      message=store(g,crop,next)
       break
     }
     case 'sell':
@@ -414,9 +514,56 @@ export function planting(game,v,target){
   return {crop,growth:seeds[crop]?.days??1,watered:false}
 }
 
+function countMask(mask){
+  let n=0
+  for(;mask;mask&=mask-1)n++
+  return n
+}
+export function bedCount(game,v,id){
+  const target=chores[v].get(id),home=/^home[0-3]$/.test(id)
+  const b=home?game.farms[v].beds[+id[4]]:target?.kind==='garden'?planting(game,v,target):null
+  const ripe=b&&(b.crop<0||b.growth===seeds[b.crop].days)
+  const total=target?.kind==='fruit'&&!game.yards[v][id]?20:
+    !ripe?0:home?(b.crop===8?4:6):gardenTotal(id,b.crop,game.yards[v][id]===undefined)
+  const mask=game.bedPicks[v][id]??0,picked=countMask(mask)
+  return {total,mask,picked,remaining:total-picked}
+}
+function pickBed(game,v,id,slot){
+  const {mask,total,picked,remaining}=bedCount(game,v,id)
+  if(slot===undefined)slot=31-Math.clz32(~mask&(mask+1))
+  if(!Number.isInteger(slot)||slot<0||slot>=total||(mask&(1<<slot)))return null
+  if(remaining===1)delete game.bedPicks[v][id]
+  else game.bedPicks[v][id]=mask|(1<<slot)
+  return {slot,total,picked:picked+1,remaining:remaining-1}
+}
+function store(game,crop,next){
+  game.stock[crop]++
+  if(next.remaining||next.regrowing)game.gathered[crop]++
+  return seeds[crop].name+' · +1 in basket · '+next.remaining+' left'
+}
+
+// Replant just the empty spots with the same crop. Changing the variety
+// requires finishing the section so unpicked plants cannot be overwritten.
+export function gapAction(game,v,where,commit=false){
+  const t=where?.kind==='field'&&fieldTarget(v,where.id)
+  if(!t||!game.picks[v][t.id])return
+  const b=planting(game,v,t),s=seeds[b.crop],a=game.infill[v][t.id]
+  const price=a?0:s.cost,ok=!a?.watered&&game.coins>=price
+  const label=a?a.watered?'Growing overnight':'Water seedlings':'Sow gaps · '+(price||'free')
+  const description=a?s.name+' · '+a.growth+' / '+s.days+' days':s.name+' seeds'
+  const result={ok,action:a?'water':'plant',label,description}
+  if(commit&&ok){
+    game.coins-=price
+    if(a)a.watered=true
+    else game.infill[v][t.id]={bits:game.picks[v][t.id],growth:0,watered:false}
+    result.message=a?'Seedlings watered. Choose Next day to grow.':s.name+' sown in the gaps.'
+  }
+  return result
+}
+
 // Resolve the action again at the current position before changing a save.
 // Only canonical plot and yard definitions supply prices and starter crops.
-export function landAction(game,v,where,seed=0,commit=false){
+export function landAction(game,v,where,seed=0,commit=false,slot){
   const target=where?.kind==='field'?fieldTarget(v,where.id):chores[v]?.get(where?.id)
   if(!target||target.kind!==where.kind)return null
   const {kind,id,name}=target
@@ -442,12 +589,23 @@ export function landAction(game,v,where,seed=0,commit=false){
       })
     }
     const s=seeds[b.crop],crop=s?.name??target.produce??name
-    if(!s||b.growth===s.days)return offer('harvest','Harvest',crop+' · ready to pick',0,()=>{
-      land[id]=null
-      if(!s){game.coins+=target.value;return crop+' sold · +'+target.value+' coins'}
-      game.stock[b.crop]++
-      return crop+' added to your basket.'
-    })
+    if(!s||b.growth===s.days){
+      const field=kind==='field',bits=field?game.picks[v][id]:undefined
+      const count=field?pickCount(v,id,b.crop,bits):bedCount(game,v,id)
+      if(!count.remaining)return gapAction(game,v,target,commit)
+      const next=!commit?null:field?pickOne(v,id,b.crop,bits,slot):pickBed(game,v,id,slot)
+      if(commit&&!next)return offer('','Picked','Already picked',0)
+      return offer('harvest','Pick one',crop+' · '+count.remaining+' of '+count.total+' left',0,()=>{
+        next.regrowing=field&&!!game.infill[v][id]
+        if(field){
+          if(next.remaining||next.regrowing)game.picks[v][id]=next.bits
+          else delete game.picks[v][id]
+        }
+        if(!next.remaining&&!next.regrowing)land[id]=null
+        if(!s){game.coins+=target.value;return crop+' sold · +'+target.value+' coins'}
+        return store(game,b.crop,next)
+      })
+    }
     const progress=crop+' · '+b.growth+' / '+s.days+' days'
     if(b.watered)return offer('','Watered today',progress+' · grows overnight',0)
     return offer('water','Water',progress,0,()=>{b.watered=true;return crop+' watered. Choose Next day to grow.'})
@@ -457,10 +615,16 @@ export function landAction(game,v,where,seed=0,commit=false){
     land[id]=true
     return Array.isArray(target.line)?target.line[(game.day-1)%target.line.length]:target.line
   })
-  if(kind==='fruit')return offer('harvest','Pick apples','Sell a basket for '+target.value+' coins',0,()=>{
-    land[id]=true;game.coins+=target.value
-    return 'Apples sold · +'+target.value+' coins'
-  })
+  if(kind==='fruit'){
+    const count=bedCount(game,v,id)
+    const next=commit&&pickBed(game,v,id,slot)
+    if(commit&&!next)return offer('','Picked','Try another tree',0)
+    return offer('harvest','Pick apple',count.remaining+' left · '+target.value+' coins each',0,()=>{
+      if(!next.remaining)land[id]=true
+      game.coins+=target.value
+      return 'Apple sold · +'+target.value+' coins'
+    })
+  }
   if(kind==='feed')return offer('feed','Feed · 1 coin','Help with the daily feed',1,()=>{
     land[id]=true
     return name+' fed. Thank you for helping!'

@@ -1,4 +1,4 @@
-import {createGame,loadGame,act,status,seeds,animals,people,childStage,rules,dogName} from './homestead.js'
+import {createGame,loadGame,bedCount,act,status,seeds,animals,people,childStage,rules,dogName} from './homestead.js'
 
 // Only the farm simulation is persisted. Keep view state and models separate.
 const slot='banff.farm.v1'
@@ -146,10 +146,11 @@ export function farmDesk({exit,switchValley,reset,travel,changed}){
       wrap(`<span>${plural(crop.days)} to grow</span><span>Sells for ${money(crop.price)}</span>`,'row')+
       action('plant',icon('bed')+'Plant '+crop.name)+hint(status(game,valley,'plant',index,choice))
     const ready=b.growth>=crop.days
-    return picks+title(crop.name,ready?'Ready to pick. Sell at the market or keep it for a gift.':
+    const count=ready?bedCount(game,valley,'home'+index):null
+    return picks+title(crop.name,ready?count.remaining+' of '+count.total+' left to pick. Sell at the market or keep it for a gift.':
       b.watered?'Watered today. Growth continues on the next day.':'This bed needs water before the day ends.')+
       meter(b.growth,crop.days)+wrap(`<span>${b.growth} / ${plural(crop.days)}</span><span>Sells for ${money(crop.price)}</span>`,'row')+
-      (ready?action('harvest',icon('basket')+'Harvest'):action('water',icon(b.watered?'check':'water')+(b.watered?'Watered':'Water bed')))
+      (ready?action('harvest',icon('basket')+'Pick one'):action('water',icon(b.watered?'check':'water')+(b.watered?'Watered':'Water bed')))
   }
   function pens(){
     const dog=section==='dog',pet=game.pet
@@ -253,6 +254,7 @@ export function farmDesk({exit,switchValley,reset,travel,changed}){
     measure()
   }
   function visit(to,i=0,message=''){
+    home.cancelPick()
     reset()
     if(section!=='walk'&&section!=='save'){last=section;lastIndex=index}
     section=to;index=i;pending=null
@@ -264,7 +266,8 @@ export function farmDesk({exit,switchValley,reset,travel,changed}){
     if(key==='bed'){
       const b=garden().beds[i]
       const op=!b?'plant':b.growth===seeds[b.crop].days?'harvest':b.watered?'':'water'
-      if(op)return [op,({plant:'Plant',harvest:'Harvest',water:'Water'})[op]+' · '+target.label]
+      if(op==='harvest')return [op,'Pick one · '+bedCount(game,valley,'home'+i).remaining+' left']
+      if(op)return [op,({plant:'Plant',water:'Water'})[op]+' · '+target.label]
     }
     if(key==='animal'){
       const a=garden().animals[i]
@@ -276,12 +279,47 @@ export function farmDesk({exit,switchValley,reset,travel,changed}){
     if(key==='family'&&game.kids[i]&&!game.kids[i].cared)return ['care','Care for '+game.kids[i].name]
     return ['',target.label]
   }
+  function harvest(i){
+    if(home.picking())return
+    const walk=section==='walk'
+    const tell=message=>{
+      if(walk)q('#onHand span').textContent=message
+      else say(message)
+    }
+    let result
+    const started=home.harvest(i,slot=>{
+      result=act(game,valley,'harvest',i,slot)
+      if(result.ok){
+        save()
+        home.sync(game)
+        if(!walk){
+          const n=bedCount(game,valley,'home'+i)
+          content.querySelector('h2 + p').textContent=n.remaining?
+            n.remaining+' of '+n.total+' left to pick. Sell at the market or keep it for a gift.':'Last one picked.'
+        }
+      }
+      tell(result.message)
+      return result.ok
+    },()=>{
+      const message=result?.message||'Picking stopped. The plant is still here.'
+      if(walk){
+        near=null
+        proximity()
+        tell((blocked?saved+' · ':'')+message)
+      }else showPage(message,true)
+    })
+    if(!started)return tell('Walk closer to an open side of this bed.')
+    button(walk?'near':'harvest').disabled=true
+    tell('Picking '+seeds[garden().beds[i].crop].name.toLowerCase()+'…')
+  }
   function interact(){
+    if(home.picking())return
     near=home.nearest()
     if(!near)return
     const {section:key,index:i}=near
     const [op]=atHand(near)
     if(!op)return visit(key,i)
+    if(op==='harvest')return harvest(i)
     const result=act(game,valley,op,i,Number(q('#walkSeed').value))
     if(result.ok){
       save()
@@ -293,7 +331,7 @@ export function farmDesk({exit,switchValley,reset,travel,changed}){
     q('#onHand span').textContent=(blocked?saved+' · ':'')+result.message
   }
   function proximity(){
-    if(section!=='walk')return
+    if(section!=='walk'||home.picking())return
     const next=home.nearest()
     if(!next&&!near||near&&next&&next.section===near.section&&next.index===near.index)return
     near=next
@@ -322,6 +360,8 @@ export function farmDesk({exit,switchValley,reset,travel,changed}){
     exit()
   }
   function doAction(id,i){
+    if(id==='harvest')return harvest(i)
+    home.cancelPick()
     const result=act(game,valley,id,i,choice)
     if(!result.ok)return say(result.message)
     save()
@@ -343,7 +383,7 @@ export function farmDesk({exit,switchValley,reset,travel,changed}){
   input.onchange=async()=>{
     const file=input.files[0]
     input.value=''
-    if(!file||file.size>65536)return say('Choose a Banff farm save smaller than 64 KB.')
+    if(!file||file.size>786432)return say('Choose a Banff farm save up to 768 KB.')
     try{
       const parsed=loadGame(await file.text())
       if(section!=='save'||hud.hidden)return
@@ -397,6 +437,7 @@ export function farmDesk({exit,switchValley,reset,travel,changed}){
     visit('overview',0)
   }
   function hide(){
+    home?.cancelPick()
     hud.hidden=true
     document.body.classList.remove('playingFarm','onFoot','noFarmHud')
     pending=null

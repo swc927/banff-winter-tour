@@ -1,14 +1,22 @@
 # Project handover
 
-Continue Banff Winter version 2.1.0 on `main` in [swc927/banff-winter-tour](https://github.com/swc927/banff-winter-tour).
+Continue Banff Winter version 2.2.0 on `main` in [swc927/banff-winter-tour](https://github.com/swc927/banff-winter-tour).
 
-[Version 2.1.0](https://github.com/swc927/banff-winter-tour/releases/tag/v2.1.0) distributes four standalone files through GitHub Releases. Attach `dist/Banff-Farmland.html`, `dist/Banff-Homestead.html` and `dist/Banff-Fields.html` as built and `dist/Banff.html` as `Banff-Winter.html`. All four play offline.
+[Version 2.2.0](https://github.com/swc927/banff-winter-tour/releases/tag/v2.2.0) distributes four standalone files through GitHub Releases. Attach `dist/Banff-Farmland.html`, `dist/Banff-Homestead.html` and `dist/Banff-Fields.html` as built and `dist/Banff.html` as `Banff-Winter.html`. All four play offline.
+
+## Harvest by hand
+
+* `src/range.js` asks the current section, greenhouse or orchard for the nearest available target. `src/reach.js` finds a reachable stance and `src/handwork.js` blends into the pull and basket transfer. The game commits exactly once at detachment, 0.90 s into a 2.31 s action after approach. Moving away before that event restores the crop. The household uses the same controller through `src/smallholding.js`.
+* `src/picking.js` maps stable field rows and slots to bits. Keep the coordinate hash and grid in sync with `src/harvest.js` and `src/tilth.js`. The original rows have 369,783 lake plants and 515,979 railway plants. Gaps are real across walk, inspection and distant views. `picks` records harvested locations and `infill` is a snapshot of the holes replanted together. Subtract just that snapshot at maturity. A newly picked hole stays empty. Opening a different crop requires clearing the section.
+* Version 1 imports still work. New saves also carry `bedPicks` for home beds, kitchen gardens and the orchard, plus `gathered` for individual yields beyond the original whole-bed allowance. Import limit is 768 KiB. A previously cleared plot stays empty. Game saves do not record gestures, selected views or a preview of the last item.
+* `src/garden.js` keeps vines and stakes anchored while three fruit per plant are harvested individually. On the final pick in a bed, it clears the bed for sowing. Deep plants use a reaching tool. Apples are picked individually from the low branches and packing crate, with 20 available each day. Field vegetables, wheat and flowers use one rooted plant or clump as the unit, including squash vines that show multiple pumpkins.
+* `src/produce.js` creates hand models on demand. `src/pick-view.js` displays the latest in the main WebGL renderer. See [photo sources and packing](PHOTO_CREDITS.md). Detailed crops share four photographic maps. The outdoor rows further away use simpler meshes. The extra field mask texture is allocated at first use.
 
 ## Working the land
 
 * Open `dist/Banff-Farmland.html` for the first working aisle or enter via Fields in the household. `src/main.js` reuses the tour's visitor. `src/range.js` converts the visitor's position to the current section and resolves the nearby action. T opens a map drawn from the real plot extents. Enter selects guided walking at buildings. Use X between two beds. Tour controls return in place on Escape. For normal play see [Work a field](README.md#work-a-field).
 * `src/acreage.js` supplies the 43 lake and 60 railway plots. Each plot has four sections indexed as `4 * plot.index + side + 2 * half` in its own across-row and along-row axes. Keep insertion order and orientation stable for saves. `src/homestead.js` stores two sparse ledgers per valley. Missing entries retain the original ripe crop, null means harvested soil and an object holds crop index, growth and watering. The original v1 save is accepted without either ledger. Only persist a successful action. Next day increments watered sections and resets daily visits.
-* `src/cultivation.js` updates a four-column data texture with one pixel per section. `src/tilth.js` reads this for distant rows and damp soil. `src/harvest.js` uses the same crop, maturity and spacing for instanced geometry and close-ups, invalidating the local grid when plants change. Two seedling silhouettes lead to scaled intermediate plants, then full detail. The two textures require 1,648 bytes of pixel data together.
+* `src/cultivation.js` updates a four-column data texture with one pixel per section. `src/tilth.js` reads this for distant rows and damp soil. `src/harvest.js` uses the same crop, maturity and spacing for instanced geometry and close-ups, invalidating the local grid when plants change. Two seedling silhouettes lead to scaled intermediate plants, then full detail. The two basic textures require 1,648 bytes of pixel data together. Partial harvests use another 2 KiB per section in each active valley.
 * `src/yard-ids.js` defines stable targets. `src/chores.js` handles animal groups, fruit, short gestures and filled feed baskets. `src/garden.js` rebuilds the affected planting groups for eight beds per main yard. Initial tomatoes, peppers and basil and the daily apple harvest sell directly. Field and garden harvests otherwise go into the shared inventory.
 * `src/handwork.js` articulates the player for planting, picking, watering, feeding and conversations. The can follows the hand and the water starts at its spout. Walking cancels the remaining gesture. `src/walker.js` adjusts boot support to sloping ground. `src/features.js` and `src/residents.js` add facial contours, hair, coat detail and individual movements to market neighbours and children.
 
@@ -24,7 +32,7 @@ Continue Banff Winter version 2.1.0 on `main` in [swc927/banff-winter-tour](http
 * Build all four offline files with `npm ci` and `npm run build`. `dist/Banff-Fields.html` opens on the new 104-second field flight. `dist/Banff.html` opens over the lake. To see the second farm landscape, choose Train then Fields. The launch setting only changes the first view.
 * `src/acreage.js` defines graded blocks, planting directions, lane widths, equipment locations and 12 walking routes in each valley. The one-metre planting grid in `src/tilth.js` passes plot identity and row coordinates to the terrain shader. `src/elevation.js` interpolates the actual mesh triangles so feet and plant roots follow the same slopes. `src/scatter.js` relocates displaced conifers into dry outer stands.
 * `src/harvest.js` draws rows in the terrain shader at distance. Within about 61 m it uses instanced plants from `src/mid-plants.js`, switching to detailed leaves and flowers from `src/field-plants.js` within about 12 m on foot. A fixed seed preserves spacing and variation as the camera moves. `src/machinery.js` adds three tractors, three sheds and two windmills per valley. `src/borders.js` adds 871 trees and 748 berry bushes across the two valleys.
-* Three stable variations per crop keep their shapes when switching from walking distance to close-up. The close-up camera adds the finest geometry within 2.3 m of its target. Meshes are generated on demand and reused. `src/crops.js` supplies the garden and field leaf surfaces. A shared procedural surface supplies fine veins and pores. Leaf shape and normal direction influence highlights and transmitted light. The depth pass shares the wind deformation, with roots fixed and a weaker response inside the greenhouse. The ground shader uses the same seeded row positions for contact shading.
+* Three stable variations per crop keep their shapes when switching from walking distance to close-up. The close-up camera adds the finest geometry within 2.3 m of its target. Meshes are generated on demand and reused. `src/crops.js` supplies the garden and field leaf surfaces. Photographed veins and pores layer onto shared procedural surfaces. Leaf shape and normal direction influence highlights and transmitted light. The depth pass shares the wind deformation, with roots fixed and a weaker response inside the greenhouse. The ground shader uses the same seeded row positions for contact shading.
 * Pick a crop or press K in Fields to enter a working block. Enter starts or stops the guided walk. V toggles first person. Press C to stop and look at a plant, drag to orbit and scroll to zoom. Back or Escape returns to the aisle. Press Escape from the aisle to return to the aerial view. The walk stays within graded land with simple bounds around equipment. Use Farm to switch to the buildings. Tend switches a walk into working mode at the current location. Tractors remain stationary.
 * In capture mode, set the walking destination to `'air'` for a flyover. For an aisle, use `'rows'`, the crop index (0–11) in the site argument and optionally `'side'` in the eye argument. For a plant close-up use `'plant'` instead, for example `window.frameAt('rail',4,.33,true,false,1,1.3,9,0,'rows','plant')` for sunflowers. The regular viewer also accepts `?view=fields`.
 
@@ -79,11 +87,13 @@ The slope and shelter maps contain synthetic detail derived from the committed t
 
 ## Verification
 
+* `node tools/check-picking.mjs` checks planting slots and removal at different distances, including vine contact, cancellation and regrowth. `node tools/check-reap.mjs` checks glove targeting, interrupted actions and 40 raised-bed approaches. `node tools/check-photo.mjs` verifies photographic maps and UVs. `node tools/check-produce.mjs` checks packed positions, normals, UVs and triangle indices.
+
 * Run `node tools/check-land.mjs` for 412 valid landings, stocking, harvesting, watering, growth, replanting, full save round trips, v1 migration and bad input. `node tools/check-planted.mjs` checks each quarter against the drawn plants and soil texture.
 * `node tools/check-handwork.mjs` samples the boot soles 3,319 times at 80 Hz, tests upper-body actions, interruptions and character variation. `node tools/check-chores.mjs` reaches 39 interactions on foot, including 18 feeding targets, four workers, 16 beds and the orchard. It checks that reactions settle back to the animated pose.
 * Run `node tools/check-range.mjs` for direct field entry, keyboard and touch movement, switching valleys, inspecting a new crop, saved games and market sales. `node tools/check-yards.mjs` checks feeding, talking, greenhouse entry and exit, tending beds and returning after reload in offline Chrome.
 
-* `node tools/check-homestead.mjs` exercises 872 actions with save round trips. `node tools/check-game.mjs` plays through crops, jobs, livestock, the dog, gifts, marriage, two children and a teenager in offline Chrome. It checks reload, exported saves, cancelled and invalid imports and a cross-edition transfer with touch emulation.
+* `node tools/check-homestead.mjs` exercises 986 actions with save round trips. `node tools/check-game.mjs` plays through crops, jobs, livestock, the dog, gifts, marriage, two children and a teenager in offline Chrome. It checks reload, exported saves, cancelled and invalid imports and a cross-edition transfer with touch emulation.
 * `node tools/check-smallholding.mjs` walks to all 14 stops in each valley and checks camera changes and return. `node tools/check-breeze.mjs` compares fixed-camera renders in calm, gusts and evening light for all 12 crops plus the greenhouse per valley. Pixel differences demonstrate a response. Inspect close-ups for shape, shadow alignment and plausible bending.
 * `node tools/check-motion.mjs` sampled each yard 1,801 times at 60 Hz. It checked foot contact, muzzle heights, glove attachment, pail clearance and five complete fork lifts per worker over 30 seconds.
 * `node tools/check-fields.mjs` compared 11 geometry sets with freshly generated meshes. It sampled 4,186 poses over 16 seconds, checked ground contact and head motion and reported no overlapping solid bounds or fixtures.
@@ -108,18 +118,22 @@ npm test
 
 ### Timing comparison
 
-Run `node tools/compare.mjs dist/Banff-Fields.html path/to/previous-fields.html 5` and repeat with `dist/Banff.html` and the previous lake edition. The tests alternate launch order, use fresh contexts of native Chrome on an Apple silicon Mac at 1280 × 720 with reduced motion, and time navigation or a click to the full scene's `data-ready` signal. The test holds the opening view for a second and takes a screenshot before switching.
+The 2.2 build spreads photo uploads across idle callbacks after the first scene is visible. The game reuses the main renderer to examine produce. A standalone edition is 34.74 MiB including all four surface maps and the three handheld scans.
 
-| Median milliseconds over five pairs | 2.0.0 | 2.1.0 |
-| --- | ---: | ---: |
-| Open fields | 598 | 600 |
-| Open lake | 581 | 586 |
-| First switch from lake to train | 92 | 91 |
-| Return to lake | 20 | 20 |
-| Return to train | 15 | 15 |
+Run `node tools/compare.mjs dist/Banff-Fields.html path/to/previous-fields.html 5` and repeat with `dist/Banff.html` and the previous lake edition. This local test alternates order, uses fresh Chrome contexts on the same Mac at 1280 × 720 with reduced motion, and measures navigation or click to the full scene's `data-ready` signal. The first pair is shown separately. The normal switch follows a one-second hold and a screenshot.
 
-The first pairs took 1,085 and 600 ms for fields and 611 and 587 ms for lake. The small median differences were within the variation on this desktop. The new on-foot opening measured a median 672 ms and the household 748 ms over five local launches through the second animation frame after the relevant controls appeared. Their first visits took 1,002 and 876 ms. The 95th percentile frame interval was 16.8 ms for separate four-second walks in both valleys after a 1.4-second settling period. These timings preceded a map visibility, accessible label and door routing fix. They exclude file downloads. Touch tests used emulation.
+| Local time in ms | 2.1 first pair | 2.2 first pair | 2.1 median of 5 | 2.2 median of 5 |
+| --- | ---: | ---: | ---: | ---: |
+| Open fields | 648 | 617 | 630 | 621 |
+| Fields to train | 94 | 89 | 90 | 89 |
+| Open lake | 648 | 611 | 623 | 628 |
+| Lake to train | 105 | 94 | 96 | 94 |
+| Return to lake | 22 | 23 | 20 | 22 |
+| Return to train | 14 | 16 | 15 | 16 |
 
+A separate train-first run reached the railway in 675 ms and switched immediately to the lake in 281 ms. A fresh lake launch took 633 ms and an immediate switch to the railway took 285 ms. Entering the farm took 145 and 112 ms in those runs. First portrait took 31 and 30 ms to the second animation frame.
+
+For the on-foot edition the first visit took 801 ms and the median of five visits was 765 ms. Homestead took 837 and 837 ms respectively. These measure two animation frames after controls appeared. On four-second walks after a 1.4-second settling interval, 95th percentile frame intervals were 16.7 ms at the lake and 16.8 ms by the railway. This comparison excludes downloading the files. Small differences on one computer do not establish a speedup on other devices.
 
 ## Limits and next actions
 

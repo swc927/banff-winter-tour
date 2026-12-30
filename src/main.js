@@ -1,3 +1,4 @@
+import {warmPhotos} from './photo-surfaces.js'
 import {countryside,landing} from './range.js'
 import {yardSync} from './chores.js'
 import {farmDesk} from './farm-desk.js'
@@ -199,6 +200,7 @@ function guided(t,nose){
 }
 
 function draw(dt){
+  if(working&&outdoors.preview)return outdoors.preview.render(renderer)
   const {scene,sun,shape,trees,vault,ambient,direct,uniforms,weather,consist,ice,cab,actors,houses}=world
   const t=clock, nose=-198+(t%51)*10.5
   light+=(dusk-light)*(1-Math.exp(-dt*3))
@@ -294,7 +296,7 @@ function loop(now){
   const dt=clamp((now-last)/1000,0,.12)
   last=now
   if(!world||busy||capture||document.hidden)return
-  if(!paused)clock+=dt
+  if(!paused&&!(working&&outdoors.preview))clock+=dt
   if(paused&&!dirty&&!home&&!explore&&!walking&&Math.abs(light-dusk)<.001&&Math.abs(windGain-[0,1,1.44][windLevel])<.001)return
   draw(dt);dirty=false
 }
@@ -822,6 +824,7 @@ change(initial).then(()=>{
   function preload(){
     entry(later).then(other=>{
       if(capture)return
+      warmPhotos(renderer,defer)
       const queue=[...worlds[+initial].holdings,...other.holdings]
       function warm(){
         if(queue.some(field=>field.idle())||worlds[+initial].lamps.idle()||other.lamps.idle())defer(warm)

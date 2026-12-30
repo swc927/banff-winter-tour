@@ -5,10 +5,12 @@ import {estates,crops} from './acreage.js'
 import {clamp} from './elevation.js'
 import {plantLibrary} from './field-plants.js'
 import {makeWalker} from './walker.js'
+import {pickingMotion} from './reach.js'
+import {produceMesh} from './produce.js'
 import {animal} from './menagerie.js'
 import {pivot} from './sculpt.js'
 import {Plant} from './crops.js'
-import {animals,seeds,people,childStage,dogName} from './homestead.js'
+import {bedCount,animals,seeds,people,childStage,dogName} from './homestead.js'
 import {beds,marketKit,market,kennel,table,stalls} from './market.js'
 import {neighbour,carrycot} from './residents.js'
 
@@ -56,20 +58,21 @@ function plantedBed(parent,top,i){
   const group=pivot(parent,...top.position.toArray())
   const plants=[]
   let previous
-  return (bed,inspect)=>{
+  function grow(bed,inspect,mask){
     top.material.color.setHex(bed?.watered?0x513424:0x825539)
     top.material.roughness=bed?.watered?.45:.96
-    const key=bed?[bed.crop,bed.growth,inspect].join('-'):''
+    const key=bed?[bed.crop,bed.growth,inspect,mask].join('-'):''
     if(previous===key)return
     previous=key
-    for(const m of plants)m.visible=false
+    for(const m of plants)if(m)m.visible=false
     if(!bed)return
     const ratio=bed.growth/seeds[bed.crop].days
     const [type]=crops[bed.crop],wide=type==='squash'
     const cols=wide?2:3
     for(let r=0;r<2;r++)for(let j=0;j<cols;j++){
       const k=r*cols+j,u=k*4.27+2.11*i
-      const x=(j-(cols-1)/2)*(wide?1:.663)+.023*sin(u),z=(r-.5)*.857+.036*cos(u)
+      if(mask&(1<<k))continue
+      const x=(j-(cols-1)/2)*(wide?1:.663)+.023*sin(u),z=(r-.5)*1.31+.036*cos(u)
       const y=.038*cos(x*9.45+.09*sin(z*11))+.009*sin(z*14+x*5)+.006
       const m=plants[k]??=seedling()
       if(!m.parent)group.add(m)
@@ -81,6 +84,33 @@ function plantedBed(parent,top,i){
       m.rotation.y=type==='sunflower'?.41*sin(u):u
     }
   }
+  return {plants,grow}
+}
+
+// The raised beds are solid. Try the direct line, then the shortest clear
+// path around either end of the box to the stem on the opposite side.
+export function bedPath(start,bed,stem,blocked){
+  const [cx,cz]=bed
+  const end={x:stem.x,z:cz+Math.sign(stem.z-cz)*1.425}
+  const routes=[[end]]
+  for(const side of [-1,1]){
+    const x=cx+side*1.5,corner={x,z:end.z}
+    routes.push([corner,end],[{x,z:2*cz-end.z},corner,end])
+  }
+  let best=Infinity,via
+  for(const path of routes){
+    let p=start,length=0
+    for(const q of path){
+      const dx=q.x-p.x,dz=q.z-p.z,d=hypot(dx,dz)
+      length+=d
+      const n=Math.max(1,Math.ceil(d/.06))
+      for(let j=1;j<=n;j++)if(blocked(p.x+dx*j/n,p.z+dz*j/n)){length=Infinity;break}
+      if(!Number.isFinite(length))break
+      p=q
+    }
+    if(length<best){best=length;via=path}
+  }
+  if(via)return {via,length:best,standOff:abs(end.z-stem.z)}
 }
 
 function spray(group){
@@ -152,7 +182,7 @@ export function smallholding(world,rail){
   stop('family',0,'Family bench',table[0],table[1]+.82,2.21)
   const fixed=footprint.length,staticStops=stops.length
   let game,farm,section='overview',index=0,spin=0,tilt=0
-  let actionTime=0,faceTarget=null
+  let actionTime=0,faceTarget=null,picker,worker
   let x=.85,z=7.93,yaw=.081,pitch=-.205,face=yaw,metres=0,speed=0,first=false,walker
   world.scene.add(root)
   root.visible=false
@@ -163,7 +193,10 @@ export function smallholding(world,rail){
     g.rotation.set(0,angle,0)
   }
   function grow(){
-    for(let i=0;i<beds.length;i++)plant[i](farm.beds[i],section==='bed'&&i===index)
+    for(let i=0;i<beds.length;i++){
+      const b=farm.beds[i]
+      plant[i].grow(b,section==='bed'&&i===index,b?bedCount(game,valley,'home'+i).mask:0)
+    }
   }
   function sync(state){
     game=state;farm=game.farms[valley]
@@ -218,13 +251,39 @@ export function smallholding(world,rail){
     }
     if(blocked(x,z)){x=.85;z=7.93;yaw=face=.081}
   }
+  function ensureWalker(){
+    if(walker)return
+    walker=makeWalker()
+    root.add(walker.root)
+    picker=pickingMotion(walker,blocked,ground)
+  }
+  function harvest(i,commit,finish){
+    ensureWalker()
+    if(picker.picking())return false
+    const bed=beds[i],top=tops[i].position
+    if(section==='bed')worker??={x:bed[0]+1.5,z:bed[1]+1.425,face:half,metres:0}
+    const start=worker??{x,z}
+    let next
+    for(const [slot,m] of plant[i].plants.entries()){
+      if(!m?.visible)continue
+      const stem=m.position.clone().add(top)
+      const path=bedPath(start,bed,stem,blocked)
+      if(path&&(!next||path.length<next.path.length))next={slot,m,stem,path}
+    }
+    if(!next)return false
+    const {slot,m,stem,path}=next,base=m.position.y
+    const crop=crops[farm.beds[i].crop][0]
+    faceTarget=null
+    walker.root.visible=true
+    return picker.pick({...path,x:stem.x,y:stem.y,z:stem.z,kind:'bed',crop,model:produceMesh(crop),
+      lift(t){m.position.y=base+.07*t},commit:()=>commit(slot),finish})
+  }
   function focus(key,i=0){
+    picker?.cancelPick()
+    worker=null
     if(section!==key||index!==i)spin=tilt=0
     section=key;index=i
-    if(key==='walk'&&!walker){
-      walker=makeWalker()
-      root.add(walker.root)
-    }
+    if(key==='walk')ensureWalker()
     if(walker)walker.root.visible=key==='walk'&&!first
     if(farm)grow()
   }
@@ -285,10 +344,16 @@ export function smallholding(world,rail){
     const step=dt*(keys.has('ShiftLeft')||keys.has('ShiftRight')?2.45:1.61)/Math.max(1,hypot(s,f))
     const dx=(cos(yaw)*s-sin(yaw)*f)*step,dz=(-cos(yaw)*f-sin(yaw)*s)*step
     const oldX=x,oldZ=z
-    if(!blocked(x+dx,z))x+=dx
-    if(!blocked(x,z+dz))z+=dz
+    const guide=picker.step(dt,x,z,face,f||s||down('ArrowLeft')||down('ArrowRight'))
+    if(guide){
+      x+=guide.dx;z+=guide.dz;face=guide.face
+    }else{
+      if(!blocked(x+dx,z))x+=dx
+      if(!blocked(x,z+dz))z+=dz
+    }
     const d=hypot(oldX-x,oldZ-z)
-    if(d>.0001){
+    if(guide)metres+=d
+    else if(d>.0001){
       const delta=Math.atan2(oldX-x,oldZ-z)-face
       face+=Math.atan2(sin(delta),cos(delta))*(1-Math.exp(-dt*18))
       metres+=d
@@ -313,7 +378,7 @@ export function smallholding(world,rail){
       const clearance=aim.y-sin(pitch)*a-ground(cx,cz)
       if(clearance<.27||blocked(cx,cz,clearance)){r=a-.1;break}
     }
-    g.visible=!first&&r>.79
+    g.visible=(!first||picker.picking())&&r>.79
     if(g.visible)camera.position.set(aim.x+r*u,aim.y-r*sin(pitch),aim.z+r*v)
     else camera.position.set(aim.x,y+1.59,aim.z)
     camera.rotation.set(pitch,yaw,0,'YXZ')
@@ -338,6 +403,16 @@ export function smallholding(world,rail){
     }
     if(section==='bed'){
       const b=farm.beds[index],p=tops[index].position
+      if(worker){
+        const a=worker,step=picker.step(dt,a.x,a.z,a.face)
+        const d=step?hypot(step.dx,step.dz):0
+        if(step){a.x+=step.dx;a.z+=step.dz;a.face=step.face;a.metres+=d}
+        speed+=((dt?d/dt:0)-speed)*(1-Math.exp(-22*dt))
+        walker.root.position.set(a.x,ground(a.x,a.z),a.z)
+        walker.root.rotation.y=a.face
+        walker.update(actionTime+=dt,a.metres,speed,wind,ground)
+        return view(p.x+.31*(a.x-p.x),p.y+.38,p.z+.39*(a.z-p.z),3.68,-.77,.59,48)
+      }
       const h=b?.growth?crops[b.crop][3]*(.2+.75*b.growth/seeds[b.crop].days):.12
       return view(p.x,p.y+h*.59,p.z,3.03,-.14,.76,46)
     }
@@ -357,5 +432,6 @@ export function smallholding(world,rail){
     if(section==='market')return view(market[0],ground(...market)+1.14,market[1]+1.12,7.6,-.06,.27,47)
     return view(0,ground(0,0)+.6,.24,16.2,.123+.072*sin(.12*t),.59,48)
   }
-  return {root,pose,sync,focus,fx,steer,eye,nearest}
+  return {root,pose,sync,focus,fx,steer,eye,nearest,harvest,
+    picking:()=>!!picker?.picking(),cancelPick:()=>picker?.cancelPick()}
 }

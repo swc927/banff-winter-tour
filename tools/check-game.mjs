@@ -5,7 +5,7 @@ import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {readFile} from 'node:fs/promises'
 import {launchChrome} from './chrome.mjs'
-import {loadGame} from '../src/homestead.js'
+import {loadGame,bedCount} from '../src/homestead.js'
 
 const started=Date.now(),errors=[]
 const browser=await launchChrome({args:['--mute-audio']})
@@ -79,17 +79,25 @@ try{
   await disabled('work')
   await tab('bed')
   await press('slot',3)
-  await press('harvest')
+  async function pickOne(v,i){
+    const before=bedCount(await state(),v,'home'+i)
+    await press('harvest')
+    await disabled('harvest')
+    await page.waitForSelector('#farmContent [data-do="harvest"]:enabled, #seedList',{timeout:40000})
+    assert.equal(bedCount(await state(),v,'home'+i).remaining,before.remaining-1)
+  }
+  await pickOne(1,3)
+  assert.equal(bedCount(await state(),1,'home3').remaining,3)
   await press('slot',0)
   await el('#seedList').selectOption({label:'Kale · Free'})
   await press('plant')
   await press('water')
   await press('sleep')
-  await press('harvest')
+  for(let i=0;i<6;i++)await pickOne(1,0)
   await tab('market')
   await press('sell',8)
   await press('sell',0)
-  assert.equal(await el('#balance').textContent(),'60')
+  assert.equal(await el('#balance').textContent(),'80')
   const morning=await state()
   assert.equal(morning.day,2)
   assert.equal(morning.farms[0].beds[0].growth,1)
@@ -100,9 +108,9 @@ try{
   await tab('animal')
   await press('collect')
   await disabled('collect')
-  assert.equal((await state()).coins,65)
+  assert.equal((await state()).coins,85)
   await tab('bed')
-  await press('harvest')
+  await pickOne(0,0)
   console.log('PASS two gardens, growth across a valley switch, market, work, hen, eggs and dog')
   await tab('person')
   await press('talk')
@@ -118,7 +126,7 @@ try{
     if(day===5){
       await press('marry')
       assert.equal((await state()).spouse,0)
-      assert.equal(await el('#balance').textContent(),'41')
+      assert.equal(await el('#balance').textContent(),'61')
       await tab('family')
       await disabled('child')
       await tab('person')

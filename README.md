@@ -1,18 +1,20 @@
-# Banff Winter · Walk the farmland
+# Banff Winter · Harvest by hand
 
-[Start on foot](https://github.com/swc927/banff-winter-tour/releases/download/v2.1.0/Banff-Farmland.html) · [Play Homestead](https://github.com/swc927/banff-winter-tour/releases/download/v2.1.0/Banff-Homestead.html) · [Fly over the fields](https://github.com/swc927/banff-winter-tour/releases/download/v2.1.0/Banff-Fields.html) · [Start over the lake](https://github.com/swc927/banff-winter-tour/releases/download/v2.1.0/Banff-Winter.html)
+[Start on foot](https://github.com/swc927/banff-winter-tour/releases/download/v2.2.0/Banff-Farmland.html) · [Play Homestead](https://github.com/swc927/banff-winter-tour/releases/download/v2.2.0/Banff-Homestead.html) · [Fly over the fields](https://github.com/swc927/banff-winter-tour/releases/download/v2.2.0/Banff-Fields.html) · [Start over the lake](https://github.com/swc927/banff-winter-tour/releases/download/v2.2.0/Banff-Winter.html)
 
 Download **one** HTML file and open it in Chrome. Every edition contains both valleys and the same offline game. **Banff-Farmland** starts you on foot beside the sunflowers. From Homestead choose **Fields**. On a tour choose **Walk rows** or **Walk**, then **Tend** or E.
 
-![The player waters new cabbage seedlings in the lake valley](docs/farmland.jpg)
+![The farmer carries a pumpkin to the basket in Bow Valley](docs/harvest.jpg)
 
 ## Work a field
 
 1. Use WASD or the joystick to walk. Drag to turn, press V to change perspective and choose **Inspect** to examine the leaves. The action follows your position. Between two beds choose **Other side** or press X to change targets.
-2. Harvest the ripe section with **E** or **Harvest**. Choose a seed, press **Plant seeds**, then **Water**. Try free kale for a one-day crop. Watered soil turns darker. Choose **Next day** to advance both farms together. Water slower crops on each growing day. Use **Market** to sell your baskets.
-3. Press T or **Map**. Choose a field on the map or by number, then section A, B, C or D. This puts you at that section's aisle. You can walk across fields within a connected block. The map also lets you travel to distant blocks, yards and the other valley. Each of the 103 fields has four independently managed sections. One action tends the whole section. A harvest adds one basket.
-4. Choose a farmyard from the map. Approach a worker to talk, an animal to feed it, or an orchard tree to pick apples. Press X or **Next nearby** to choose between nearby subjects. Feed costs one coin per group per day. Use **Walk in** at the greenhouse for the indoor beds. The initial tomatoes, peppers and basil sell immediately. All beds accept the regular 12 seed varieties.
-5. Choose **My farm** or M for your household, livestock, savings and friends. In the home yard, **Walk** and E also let you tend the nearest bed, feed a pet or talk without leaving your character. **Fields** takes you back to the land.
+2. Press **E** or **Pick one**. The farmer walks to a plant, reaches, pulls and places the harvest in a basket. Move away before the pull to cancel. **Keep picking** repeats the action in this section or bed until you walk away, choose **Stop** or finish picking. An item already lifted stays collected.
+3. Choose **View pick** after harvesting in a field or farmyard. Drag or use the arrow keys to turn the item, use **+** and **−** to zoom, then choose **Back**. The preview shows the most recent item on this visit. Your inventory survives a reload.
+4. **Sow gaps** replants the empty spots with the same crop. Use **Water seedlings** and **Next day** to grow them. You can pick more while those seedlings grow. The new gaps wait for the next sowing. Once the whole section is empty, choose any seed, then **Plant seeds** and **Water**. Try free kale for a one-day crop. Use **Market** to sell the contents of your basket.
+5. Press T or **Map**. Choose a field on the map or by number, then section A, B, C or D. This puts you at that section's aisle. You can walk across fields within a connected block. The map also lets you travel to distant blocks, yards and the other valley. Each of the 103 fields has four independently managed sections. Harvesting works one plant or clump at a time. Each pick adds one unit of produce.
+6. Choose a farmyard from the map. Approach a worker to talk, an animal to feed it, or an orchard tree to pick apples. Press X or **Next nearby** to choose between nearby subjects. Feed costs one coin per group per day. Use **Walk in** at the greenhouse for the indoor beds. In each valley you can pick 24 tomatoes and 24 peppers individually. Vines stand until the last ripe fruit in the bed is picked. These fruits, the initial basil and orchard apples sell immediately. All beds accept the regular 12 seed varieties.
+7. Choose **My farm** or M for your household, livestock, savings and friends. In the home yard, **Walk** and E also let you tend the nearest bed, feed a pet or talk without leaving your character. **Fields** takes you back to the land.
 
 ## Life at home
 
@@ -22,7 +24,7 @@ Download **one** HTML file and open it in Chrome. Every edition contains both va
 
 ### Start a household
 
-1. In **Garden**, open **Bed 4** and choose **Harvest**. Sell it in **Market** or keep it for a gift. For a first planting, choose **Bed 1** → **Kale** → **Plant Kale** → **Water bed**.
+1. In **Garden**, open **Bed 4** and choose **Pick one**. Sell it in **Market** or keep it for a gift. For a first planting, choose **Bed 1** → **Kale** → **Plant Kale** → **Water bed**.
 2. Tend both farms before choosing **Next day**. Kale takes one watered day and sells for four coins. Other seeds take up to three watered days. The clock only moves when you choose. Jobs in **Market** pay eight coins once per day across the two farms.
 3. In **Animals**, buy a chick, lamb or calf. Feed it each day to raise it, then sell eggs, wool or milk from its pen. Feed your dog Pip for one coin. Once you reach three hearts, Pip earns two coins on days you feed him.
 4. Meet four adult neighbours under **Friends**. Talk and bring a favourite crop. Ask for a date at three hearts. At six hearts, propose on a later day with 24 coins. At eight hearts, choose **Family** → **Welcome a child**. Two days of care advance each stage from baby through teenager. Once the first child is a toddler you can welcome a second.
@@ -31,6 +33,10 @@ Download **one** HTML file and open it in Chrome. Every edition contains both va
 Coins are game currency. The browser saves progress locally after each action where storage is available. Use the disk button → **Export save** before moving the HTML, clearing browser data or changing devices. Open the other copy, choose **Import save**, then confirm replacement. If you see a temporary-save warning, export before closing. There is no server or account.
 
 ## A closer look
+
+![A picked carrot in the rotating viewer](docs/carrot.jpg)
+
+For a quick example, start on foot and choose **Map → Field 2 → B** at Two Jack Lake. Pick a carrot and open **View pick**. Try **Field 16 → B** in Bow Valley for pumpkins. The carrots, pumpkins and apples in hand use real scanned models. Standing crops share photographic surface details on their own 3D shapes. See the [photographs, models and licences](PHOTO_CREDITS.md).
 
 From **Tours**, choose **Fields** → a crop → **Close-up**. Drag to orbit a leaf and use the wheel to zoom. Press **G** to compare still air, breeze and gusts. Try the sunset button to see light through the edges of a cabbage or along the veins of a sunflower.
 
@@ -124,6 +130,10 @@ The large landforms use real elevation samples. The route, rail equipment, farms
 ## Verify and export
 
 ```sh
+node tools/check-picking.mjs
+node tools/check-reap.mjs
+node tools/check-photo.mjs
+node tools/check-produce.mjs
 node tools/check-land.mjs
 node tools/check-planted.mjs
 node tools/check-handwork.mjs

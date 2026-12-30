@@ -2,11 +2,32 @@
 // and slot numbers in the local (across, along) frame, even on turned land.
 import {seeds} from './homestead.js'
 import {Plant} from './crops.js'
+import * as T from 'three'
+import {grid,isMarked} from './picking.js'
 
-export function cultivation(estate,texture){
+function growth(key,age){
+  return {key,age,scale:age===0?1:.18+.82*age,shoot:age?0:key===5||key===10?2:1}
+}
+export function plantAt(bed,slot){
+  if(!isMarked(bed.picked,slot))return bed
+  return isMarked(bed.infill,slot)?bed.young:null
+}
+
+// One optional texture, allocated on the first individual harvest. Each
+// 2 KiB strip holds a three-byte header and two bitsets: cleared and resown.
+function maskData(uniform,height){
+  if(!uniform.value){
+    const texture=new T.DataTexture(new Uint8Array(2048*height),2048,height,T.RedFormat)
+    uniform.value=texture
+  }
+  return uniform.value.image.data
+}
+const unpack=bits=>bits?Uint8Array.from(atob(bits),c=>c.charCodeAt(0)):null
+
+export function cultivation(estate,texture,mask={}){
   const cells=texture.image.data,beds=[]
   function sync(game){
-    const fields=game?.fields?.[+estate.rail]
+    const v=+estate.rail,fields=game?.fields?.[v],picks=game?.picks?.[v],infill=game?.infill?.[v]
     let form=false,paint=false
     for(const plot of estate.plots)for(let q=0;q<4;q++){
       const id=plot.index*4+q,bed=fields?.[id]
@@ -14,13 +35,31 @@ export function cultivation(estate,texture){
       const key=bed===undefined?plot.key:bed===null?-1:bed.crop
       const age=bed?bed.growth/seeds[key].days:key<0?0:1
       const wet=bed?.watered?255:0,i=id*4
-      if(beds[id]?.key!==key||beds[id].age!==age){
+      const prev=beds[id],bits=picks?.[id],fill=infill?.[id],young=fill?fill.growth/seeds[key].days:0
+      if(prev?.key!==key||prev.age!==age||prev.bits!==bits||prev.fill!==fill?.bits||
+         prev.young?.age!==(fill?young:undefined)||prev.damp!==fill?.watered){
         // Store just one texel per quarter. The original planting map retains
         // every lane and the exact metre coordinates of every terrain cell.
         cells[i]=key+1
         cells[i+1]=Math.round(age*255)
-        beds[id]={key,age,step:key===8?1.55:.88,along:key===8?1.6:key===10?.62:.74,
-          scale:age===0?1:.18+.82*age,shoot:age?0:key===5||key===10?2:1}
+        const def=beds[id]={...growth(key,age),...grid(plot,q,key),bits,fill:fill?.bits,damp:fill?.watered}
+        if(bits||prev?.bits){
+          const data=maskData(mask,estate.plots.length*4),start=id*2048
+          data.fill(0,start,start+2048)
+          if(bits){
+            def.picked=unpack(bits)
+            data[start]=def.span
+            data.set(def.picked,start+3)
+            if(fill){
+              def.infill=unpack(fill.bits)
+              def.young=growth(key,young)
+              data[start+1]=Math.round(255*young)
+              data[start+2]=fill.watered?255:0
+              data.set(def.infill,start+1024)
+            }
+          }
+          mask.value.needsUpdate=true
+        }
         form=true
       }
       if(cells[i+2]!==wet){
@@ -33,7 +72,10 @@ export function cultivation(estate,texture){
     if(form)for(const [id,bed] of beds.entries()){
       const other=beds[id^2]
       bed.split=bed.key!==other.key||bed.age!==other.age
-      cells[id*4+3]=bed.split?255:0
+      // Alpha's high bit denotes the split. Nudge either endpoint by one
+      // unit for a partial bed, including the seam cell from its neighbour.
+      const partial=bed.bits||other.bits?1:0
+      cells[id*4+3]=bed.split?255-partial:partial
     }
     if(form||paint)texture.needsUpdate=true
     return form

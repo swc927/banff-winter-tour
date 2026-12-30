@@ -2,6 +2,7 @@
 // Metres in greenhouse coordinates, plants rooted at local y=0.
 import * as T from 'three'
 import {randomSource} from './elevation.js'
+import {surfaceUV,bindScans,scanFinish} from './photo-surfaces.js'
 
 const {sin,cos,PI}=Math,tau=2*PI
 const sides=[-1,1]
@@ -97,6 +98,7 @@ function gardenFinish(sheltered=false){
   const m=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.71})
   m.onBeforeCompile=s=>{
     bindBreeze(s,sheltered)
+    bindScans(s)
     s.uniforms.cuticle={value:leafGrain()}
     s.vertexShader='varying vec3 blade;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
@@ -137,7 +139,7 @@ function gardenFinish(sheltered=false){
         vec2 cells=vec2(.67*u+.16*t,.174*v+.045*u)+.012*vec2(pore,blot);
         vec3 lace=texture2D(cuticle,cells).rgb;
         float network=lace.g*.102+grain.g*.044;
-        spar=.68*centre*(1.-.76*t)+(.48*side*(1.-u*.88)+network)*fade;
+        spar=.59*centre*(1.-.76*t)+(.273*side*(1.-u*.88)+.76*network)*fade;
         float edge=smoothstep(.77,1.,u+.092*pore+.063*blot);
         float fold=(cos(6.283*v)+.45*cos(12.566*v+2.*u))*fade;
         vec3 pigment=diffuseColor.rgb;
@@ -152,14 +154,14 @@ function gardenFinish(sheltered=false){
         }
         diffuseColor.rgb=mix(pigment,sap,saturate(spar*.62));
         diffuseColor.rgb*=vec3(1.+.32*blot,.97+.15*blot,.94-.21*blot)*
-          (.92+.074*fold+.16*pore+.10*wax+.15*edge+.18*lace.b);
+          (.92+.064*fold+.11*pore+.068*wax+.13*edge+.18*lace.b);
         float dry=smoothstep(.21,.5,blot+.5*pore+.145*wax)*edge;
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.175,.043),dry*.58);
         relief+=.119*spar+.031*fold+.057*blot+.062*lace.b;
-        skin=.42+.12*pore+.078*blot+.08*spar+.09*dry;
+        skin=.435+.12*pore+.078*blot+.08*spar+.09*dry;
         if(abs(blade.z-2.)<.25){
           float rime=smoothstep(.82,1.02,u+.16*blot+.15*pore+.12*wax+.08*sin(v*3.));
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.63,.75,.84),rime*(.42+.32*wax));
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.63,.75,.84),rime*(.22+.19*wax));
           skin+=.12*rime;
         }
       }else if(blade.z< -7.5){
@@ -172,6 +174,7 @@ function gardenFinish(sheltered=false){
         skin=(blade.z< -1.5?.376:.292)+.05*sin(t*6.28)+.096*blot+.056*wax;
         relief+=.025*blot;
       }
+      ${scanFinish}
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       if(skin>0.)roughnessFactor=clamp(skin,.23,.69);
@@ -218,8 +221,8 @@ export function marginCurl(t,u,phase){
 }
 
 class Plant{
-  p=[];c=[];i=[];uv=[]
-  constructor(seed,detail=false,garden=false){this.r=randomSource(seed);this.detail=detail;this.garden=garden}
+  p=[];c=[];i=[];uv=[];surface=[];specimens={}
+  constructor(seed,detail=false,garden=false){this.seed=seed;this.r=randomSource(seed);this.detail=detail;this.garden=garden}
   grid(rows,cols,mode,point,closedPoles=false){
     // Resample the same curved surface around a selected plant. A one-row
     // stem uses exact end points, and a closed fruit owns its pole indices.
@@ -233,6 +236,7 @@ class Plant{
       rows+=rows>=8?4:1
     }
     const offset=this.p.length/3
+    const specimen=this.specimens[mode]=(this.specimens[mode]??this.seed)+1
     for(let j=0;j<=rows;j++)for(let k=0;k<=cols;k++){
       const t=j/rows,q=k/cols
       const [x,y,z,c,f=1]=point(t,q)
@@ -240,11 +244,16 @@ class Plant{
       color.setHex(c)
       this.c.push(color.r*f,color.g*f,color.b*f)
       this.uv.push(2*q-1,t,mode)
+      surfaceUV(this.surface,mode,specimen,t,q)
       if(j&&k){
         const d=offset+j*(cols+1)+k,a=d-cols-2
         if(!closedPoles||j>1)this.i.push(a,a+1,d-1)
         if(!closedPoles||j<rows)this.i.push(a+1,d,d-1)
       }
+    }
+    if(closedPoles)for(let j=0;j<=rows;j++){
+      const first=offset+j*(cols+1)
+      this.seams.push([first,first+cols,j===0||j===rows])
     }
   }
   stick(a,b,r,c=stalk,s=r,cols=5,mode=stem){
@@ -264,10 +273,14 @@ class Plant{
     this.grid(rows,cols,mode,(t,q)=>{
       const u=2*q-1,edge=u*u
       const ripple=sin((rows-.63)*PI*t+phase+2*u)*.72+.28*sin(11*t+phase*2-3*u)
-      const width=w*(.006+sin(PI*t**(convex?.798:1.1))**(convex?.62:.83))
+      const width=w*(.006+sin(PI*t**(convex?.813:1.1))**(convex?.61:.83))
       const fringe=marginCurl(t,u,phase)
       const side=u*width*(1+frill*(ripple+.42*fringe))+.16*w*t*sin(4*t+phase)
-      const fold=width*(cup*edge+.13*frill*fringe+.032*sin(36*t-8*Math.abs(u)+phase)*edge)
+      // A flexible blade cups around the centre rib. The lateral ridges
+      // run obliquely toward the teeth, strongest on the convex herbs.
+      const vein=sin(38*t-9*Math.abs(u)+.35*phase-.95*u)
+      const ridge=(convex?.067:.044)*vein*Math.abs(u)*sin(PI*t)
+      const fold=width*(cup*edge+.13*frill*fringe+ridge+.032*sin(36*t-8*Math.abs(u)+phase)*edge)
       const dist=reach*t-.23*fold+width*.09*frill*cos(8*t+u)
       const high=h*t*tip+arch*sin(PI*t)+fold+width*(.069*Math.abs(u)+edge*frill*ripple+.26*u*cos(phase+3*t))
       return [x+dist*b-side*d,y+high,z+dist*d+side*b,c,gain*(.46+.58*t+.07*edge+.079*ripple)]
@@ -275,12 +288,11 @@ class Plant{
   }
   // Smooth skin wraps around a slanted axis. Pepper lobes flare out at
   // the base, while tomatoes have shallower ribs near their shoulders.
-  bulb([x,y,z],r,h,c,lobes=5,amount=.05,rows=7,n=12){
+  bulb([x,y,z],r,h,c,lobes=5,amount=.05,rows=7,n=12,part=fruit){
     if(this.detail){rows*=3;n*=3}
     else if(this.garden){rows+=2;n+=4}
     const p=tau*this.r(),bell=amount>.12,lean=(bell?.19:.066)*h
-    const offset=this.p.length/3
-    this.grid(rows,n,fruit,(t,q)=>{
+    this.grid(rows,n,part,(t,q)=>{
       const a=q*tau,g=sin(PI*t),lobe=cos(lobes*a+p+.26*t)
       const s=(t===0||t===1)?0:g**(bell?.44:.93)
       const rib=amount*(bell?.86:.22+.68*t)*lobe
@@ -290,13 +302,13 @@ class Plant{
       return [x+w*cos(a)+shift*cos(p),y+v,z+w*sin(a)+shift*sin(p),c,
         (.59+.53*t+.05*cos(3*a+p)+rib)*(1-.29*t**8)]
     },true)
-    for(let j=0;j<=rows;j++)this.seams.push([offset+j*(n+1),offset+j*(n+1)+n,j===0||j===rows])
   }
   seams=[]
   geometry(){
     const g=new T.BufferGeometry()
     for(const [name,data] of [['position',this.p],['color',this.c],['vein',this.uv]])
       g.setAttribute(name,new T.Float32BufferAttribute(data,3))
+    g.setAttribute('uv',new T.Uint16BufferAttribute(this.surface,2,true))
     g.setIndex(this.i)
     g.computeVertexNormals()
     // Preserve separate UVs at the seam without a hard line in highlights.
@@ -319,7 +331,7 @@ function fan(p,a,y,reach,rise,width,arch,c,kind){
   const kale=kind==='kale',soft=kind==='lettuce',b=cos(a),d=sin(a)
   const phase=tau*p.r(),spread=.88+.2*p.r(),gain=.82+.3*p.r()
   const belly=(soft?.061:kale?.017:.035)*spread
-  const frill=kale?.243:soft?.143:.104
+  const frill=kale?.214:soft?.12:.085
   p.grid(10,6,kale?frost:broad,(t,q)=>{
     const u=q*2-1,edge=u*u,roll=edge*edge
     const v=t*(1-(kale?.23:.174)*edge*t)
@@ -332,9 +344,10 @@ function fan(p,a,y,reach,rise,width,arch,c,kind){
     const ridge=sin(37*t-7*Math.abs(u)+phase*.42)*sin(14*u+phase+11*t)
     const puckering=(kale?.081:soft?.037:.059)*ridge*(.2+.8*edge)
     const scallop=sin(17*u-3*t+phase)*t**7
-    const w=width*spread*(.008+sin(PI*.844*t**(kale?1.44:1.24))**(kale?.84:.64))
+    const rib=Math.abs(u)*sin(37.8*t-8.1*Math.abs(u)-1.57*u+.29*phase)
+    const w=width*spread*(.008+sin(PI*.816*t**(kale?1.44:1.19))**(kale?.84:.64))
     const side=w*u*(1+frill*(margin*edge+.52*curl)-.08*roll)+.19*width*t*sin(phase+2*t)
-    const lift=w*(.39*edge+.24*u*cos(phase+4*t)+frill*(roll*margin+.63*flute*t*t)+.085*Math.abs(u)+puckering+frill*(.87*curl+.43*scallop))
+    const lift=w*(.39*edge+.24*u*cos(phase+4*t)+frill*(roll*margin+.63*flute*t*t)+.085*Math.abs(u)+puckering+.035*rib+frill*(.87*curl+.43*scallop))
     const x=reach*v+belly*wave-dy*inv*lift+.011*edge*t*margin+.008*scallop
     const top=y+rise*v+arch*wave+dx*inv*lift
     return [x*b-side*d,top,x*d+side*b,c,
@@ -399,6 +412,19 @@ function rosette(p,kind){
   }
 }
 
+// Ripe fruit has a pivot at its own centre. One shared mesh per cultivar
+// includes the calyx. The attached green fruit stays in the vine mesh.
+function onVine(p,ripe,loc,radius,height,draw){
+  if(!ripe)return draw(p,loc)
+  if(!p.ripe){
+    const piece=new Plant(p.seed+91,false,true)
+    draw(piece,[0,0,0])
+    p.ripe={geometry:piece.geometry(),radius,height,offsets:[]}
+  }
+  const batch=p.ripe,r=radius/batch.radius
+  batch.offsets.push(new T.Matrix4().makeScale(r,height/batch.height,r).setPosition(...loc))
+}
+
 function tomato(p,late){
   const vine=y=>[.039*sin(y*9),y,.025*sin(11*y)]
   const top=late?1.29:1.37
@@ -440,9 +466,13 @@ function tomato(p,late){
       const loc=[tip[0],tip[1]-.807*h,tip[2]]
       p.stick(knot,tip,.0037,stalk,.003,4)
       const stage=j+.29*k+.79*p.r()+(late?.55:0)
-      const c=stage<3.22?(k%2?0xc8290e:0xe0431c):stage<4.35?0xec8517:0x95af3b
-      p.bulb(loc,radius,h,c,5,late?.034:.073,7,12)
-      for(let i=0;i<5;i++)p.leaf(tip,b+1.257*i,radius*.77,-h*.068,.008,0x426324,.009,.15,0,2,2,stem)
+      const ripe=j<3&&k===0
+      const c=ripe?(late?0xc8290e:0xe0431c):stage<2.2?0xb4a235:stage<4?0x95af3b:0x679338
+      onVine(p,ripe,loc,radius,h,(body,center)=>{
+        body.bulb(center,radius,h,c,5,late?.034:.073,7,12)
+        const cap=[center[0],center[1]+.807*h,center[2]]
+        for(let i=0;i<5;i++)body.leaf(cap,b+1.257*i,radius*.77,-h*.068,.008,0x426324,.009,.15,0,2,2,stem)
+      })
     }
   }
 }
@@ -452,11 +482,15 @@ function pepper(p,gold){
     const a=i*2.39+.3*p.r(),h=.226+i*.075+.042*p.r(),r=.186-.012*i+.032*p.r()
     const node=[r*cos(a),h+.117,r*sin(a)]
     p.stick([0,h*.7,0],node,.006,stalk,.004)
-    const c=i>=4?0x3e7d26:i===3?0xe88419:gold?0xeab723:0xd52d14
-    const length=.072+.027*p.r()
-    p.bulb([node[0],node[1]-.039-.8*length,node[2]],.052+.017*p.r(),length,c,4,.173,9,16)
+    const c=i>=3?0x3e7d26:gold?0xeab723:0xd52d14
+    const length=.072+.027*p.r(),radius=.052+.017*p.r()
+    const loc=[node[0],node[1]-.039-.8*length,node[2]]
+    onVine(p,i<3,loc,radius,length,(body,center)=>{
+      body.bulb(center,radius,length,c,4,.173,9,16)
+      const cap=[center[0],center[1]+.005+.8*length,center[2]]
+      for(let k=0;k<5;k++)body.leaf(cap,a+k*1.257,.037,-.004,.012,0x446721,.008,.04,.08,2,2,stem)
+    })
     p.stick(node,[node[0],node[1]-.042,node[2]],.007,twig,.017)
-    for(let k=0;k<5;k++)p.leaf([node[0],node[1]-.034,node[2]],a+k*1.257,.037,-.004,.012,0x446721,.008,.04,.08,2,2,stem)
     for(const s of sides){
       const angle=a+.82*s
       const tip=[node[0]+.059*cos(angle),node[1]+.146,node[2]+.059*sin(angle)]
@@ -470,12 +504,14 @@ function pepper(p,gold){
 
 function carrot(p){
   // A low, matte orange shoulder, pinched where the shoots emerge.
-  const widths=[.024,.037,.036,.025,.004],levels=[-.063,-.005,.012,.022,.018]
-  p.grid(4,10,taproot,(t,q)=>{
-    const i=Math.min(3,Math.floor(4*t)),f=t*4-i
+  // Continue the underground part to a fine, slightly crooked point.
+  const widths=[.0008,.008,.019,.028,.036,.037,.036,.025,.004]
+  const levels=[-.236,-.191,-.121,-.075,-.033,-.005,.012,.022,.018]
+  p.grid(8,10,taproot,(t,q)=>{
+    const i=Math.min(7,Math.floor(8*t)),f=t*8-i
     const a=tau*q,r=(widths[i]*(1-f)+widths[i+1]*f)*(1+.04*sin(4*a))
-    return [r*cos(a),levels[i]*(1-f)+levels[i+1]*f,r*sin(a),
-      t<.8?0xd46f1b:0x9a7621,.64+.35*t+.058*sin(3*a)]
+    return [r*cos(a)+.016*(1-t)**3,levels[i]*(1-f)+levels[i+1]*f,r*sin(a)+.007*sin(PI*t*2),
+      t<.9?0xd46f1b:0x9a7621,.64+.35*t+.058*sin(3*a)]
   })
   for(let i=0;i<6;i++){
     const a=2.4*i+.32*p.r(),l=.162-.023*i+.028*p.r(),h=.143+.033*i+.039*p.r()
@@ -539,12 +575,9 @@ function nursery(){
   return Object.entries(growers).map(([name,grow],i)=>{
     const plant=new Plant(434+37*i,false,true)
     grow(plant)
-    const radius=name==='carrot'?.082:name==='basil'?.104:.143
-    plant.grid(3,12,stem,(t,q)=>{
-      const r=radius*t*(.91+.09*sin(q*tau*5)+.091*cos(q*tau*7))
-      return [r*cos(q*tau),.003+.018*(1-t)+.007*sin(q*tau*3)*t,r*sin(q*tau),0x2f1f15,.28+.42*t+.28*plant.r()]
-    })
-    return {name,geometry:plant.geometry(),material,depth}
+    // Soil belongs to the bed. Any geometry attached here follows the
+    // plant when the gardener lifts it out of the ground.
+    return {name,geometry:plant.geometry(),material,depth,ripe:plant.ripe}
   })
 }
 
@@ -576,13 +609,23 @@ export function plantCrops(group,rail){
     put('carrot',1.93+.274*(j-2),.01+.323*i+.043*(j%2),1+.08*r())
   for(let j=0;j<4;j++)for(let i=0;i<5;i++)
     put('basil',1.93+.364*(j-1.5),1.763+.382*i+.015*j,1+.142*r())
-  for(const {name,geometry,material,depth} of stock){
+  for(const {name,geometry,material,depth,ripe} of stock){
     const rows=sets[name]
     const plants=new T.InstancedMesh(geometry,material,rows.length)
     plants.customDepthMaterial=depth
     plants.name='Garden · '+name
     rows.forEach((m,i)=>plants.setMatrixAt(i,m))
     plants.castShadow=plants.receiveShadow=true
+    if(ripe){
+      const fruit=new T.InstancedMesh(ripe.geometry,material,rows.length*ripe.offsets.length)
+      fruit.name='Ripe · '+name
+      fruit.customDepthMaterial=depth
+      fruit.castShadow=fruit.receiveShadow=true
+      let slot=0
+      for(const root of rows)for(const offset of ripe.offsets)
+        fruit.setMatrixAt(slot++,new T.Matrix4().multiplyMatrices(root,offset))
+      plants.add(fruit)
+    }
     group.add(plants)
   }
 }
