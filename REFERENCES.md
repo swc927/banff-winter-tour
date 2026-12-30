@@ -33,7 +33,7 @@ The viewer renders an original 3D scene. The films informed the composition, lig
 
 The field layouts, windbreaks, machinery and cultivated slopes are original additions to the two winter landscapes. The field sizes are measured within the 3D model. The lake map contains 247,933 m² of planted beds and the train map contains 352,632 m². The 12 crops appear together at maturity so visitors can compare them from above and on foot. This is a fictional harvest season. The films and terrain data do not document farms at these sites or a local growing calendar.
 
-Close-ups use original procedural plant models. Photographed veins, petals, skin and roots supply fine relief, highlights and colour variation. The viewer generates sunflower florets and cultivated soil. The same plant stays in place as the camera moves in. The close-up view illustrates the crops artistically, with simplified growth and wind motion.
+Close-ups use original procedural plant models. [The 24 photographs](PHOTO_CREDITS.md) cover the field crops, kitchen gardens and orchard. The crop shader follows photographed veins, petals, skins and roots for relief, highlights and colour variation. The apple comparison is separate from the apple scan. Finger curls, wrist rotation, shear closure and the two-handed lift are animated in code. The viewer generates sunflower florets and cultivated soil. The same plant stays in place as the camera moves in. The close-up view illustrates the crops artistically, with simplified growth and wind motion.
 
 ## Data and attribution
 

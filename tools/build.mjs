@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import {specimens} from '../src/specimens.js'
 import {basename,extname} from 'node:path'
 import {bakeStatic} from './bake.mjs'
 import { build } from 'esbuild'
@@ -33,8 +34,9 @@ const result = await build({
   entryPoints:['src/main.js'], format:'iife', bundle:true, minify:true, write:false,
   plugins:[textures], legalComments:'inline', target:'es2022'
 })
-for(const key of ['leaf_scan','flower_scan','skin_scan','root_scan'])
-  images[key+'.webp']='data:image/webp;base64,'+fs.readFileSync('art/'+key+'.webp','base64')
+const photos={}
+for(const [key] of specimens)
+  photos['crop-'+key+'.webp']='data:image/webp;base64,'+fs.readFileSync('art/crops/'+key+'.webp','base64')
 for(const crop of ['apple','carrot','squash']){
   images[crop+'.mesh']=fs.readFileSync('models/'+crop+'.mesh','base64')
   images['pick-'+crop+'.webp']='data:image/webp;base64,'+fs.readFileSync('art/pick-'+crop+'.webp','base64')
@@ -52,6 +54,8 @@ const runtime=[
   // Decode the large conifer atlas while the parser reads the mesh payload.
   '<script>window.__spruceImage=new Image();window.__spruceImage.src=window.__atlas["spruce.webp"];window.__spruceImage.decode().catch(()=>{})</script>',
   '<script>window.__meshes='+JSON.stringify(meshes)+'</script>',
+  // Let terrain and trees start before parsing the close-up photos.
+  '<script>Object.assign(window.__atlas,'+JSON.stringify(photos)+')</script>',
   '<script>'+code+'</script>',
   '<!--'+license+'-->'
 ].join('\n')

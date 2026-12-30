@@ -4,6 +4,7 @@ import {Group,Color} from 'three'
 import {TAU,sin,cos,sides,pivot,Skin,contact,V} from './sculpt.js'
 import {limb,solve} from './farmers.js'
 import {portrait,textile} from './portrait.js'
+import {fruitWrist} from './grips.js'
 import {chores} from './handwork.js'
 import {individual} from './features.js'
 
@@ -260,6 +261,14 @@ export function makeWalker(){
       const arc=-s*elbow
       palm.position.copy(a).add(swing.set(.046+(.211+.036*brisk)*arc+.011*breath,
         -.551+.056*arc*arc+.029*arc+.038*brisk,s*(.078+.013*arc)))
+      if(leg.workGlove){
+        leg.workGlove.visible=false
+        leg.workGlove.position.set(0,0,0)
+        leg.fruitGrip=undefined
+        if(leg.gauntlet)leg.gauntlet.visible=false
+        palm.children[0].visible=true
+      }
+      palm.rotation.x=0
       palm.rotation.y=0
       palm.rotation.z=.21*arc+.088*brisk
       if(action)work.pose(leg,a)
@@ -267,6 +276,7 @@ export function makeWalker(){
       // pole can flip the joint as the forearm crosses shoulder height.
       const high=s===1&&action?action.overhead:0
       solve(leg.upper,leg.sleeve,a,palm.position,.306,.277,axis.set(-1+.7*high,-.39-.68*high,.247*s))
+      if(leg.fruitGrip!==undefined)fruitWrist(leg,leg.fruitGrip)
     }
   }
   update(0,0,0,1)

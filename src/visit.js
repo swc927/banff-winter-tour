@@ -105,7 +105,7 @@ export function visitor(){
     // Show the working side. Inside the greenhouse, look down the clear
     // aisle instead of sending the camera through one of the raised beds.
     workYaw=target.kind==='garden'&&abs(u)<1.15&&v<4.1?(v<1?0:Math.PI):
-      Math.atan2(x-target.x,z-target.z)+1.47
+      Math.atan2(x-target.x,z-target.z)+(target.kind==='field'?1.98:1.47)
     return true
   }
   function start(world,rail,holding,key,plot){

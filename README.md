@@ -1,6 +1,6 @@
 # Banff Winter · Harvest by hand
 
-[Start on foot](https://github.com/swc927/banff-winter-tour/releases/download/v2.2.0/Banff-Farmland.html) · [Play Homestead](https://github.com/swc927/banff-winter-tour/releases/download/v2.2.0/Banff-Homestead.html) · [Fly over the fields](https://github.com/swc927/banff-winter-tour/releases/download/v2.2.0/Banff-Fields.html) · [Start over the lake](https://github.com/swc927/banff-winter-tour/releases/download/v2.2.0/Banff-Winter.html)
+[Start on foot](https://github.com/swc927/banff-winter-tour/releases/download/v2.3.0/Banff-Farmland.html) · [Play Homestead](https://github.com/swc927/banff-winter-tour/releases/download/v2.3.0/Banff-Homestead.html) · [Fly over the fields](https://github.com/swc927/banff-winter-tour/releases/download/v2.3.0/Banff-Fields.html) · [Start over the lake](https://github.com/swc927/banff-winter-tour/releases/download/v2.3.0/Banff-Winter.html)
 
 Download **one** HTML file and open it in Chrome. Every edition contains both valleys and the same offline game. **Banff-Farmland** starts you on foot beside the sunflowers. From Homestead choose **Fields**. On a tour choose **Walk rows** or **Walk**, then **Tend** or E.
 
@@ -9,8 +9,8 @@ Download **one** HTML file and open it in Chrome. Every edition contains both va
 ## Work a field
 
 1. Use WASD or the joystick to walk. Drag to turn, press V to change perspective and choose **Inspect** to examine the leaves. The action follows your position. Between two beds choose **Other side** or press X to change targets.
-2. Press **E** or **Pick one**. The farmer walks to a plant, reaches, pulls and places the harvest in a basket. Move away before the pull to cancel. **Keep picking** repeats the action in this section or bed until you walk away, choose **Stop** or finish picking. An item already lifted stays collected.
-3. Choose **View pick** after harvesting in a field or farmyard. Drag or use the arrow keys to turn the item, use **+** and **−** to zoom, then choose **Back**. The preview shows the most recent item on this visit. Your inventory survives a reload.
+2. Press **E** or **Pick one**. Watch the hands grip, loosen and lift a single crop into the basket. Move away before it comes free to cancel. **Keep picking** repeats the action in this section or bed until you walk away, choose **Stop** or finish picking. An item already lifted stays collected.
+3. Choose **View pick** after harvesting in a field or farmyard. Drag or use the arrow keys to turn the item, use **+** and **−** to zoom, and choose **Photo** for the reference. **Leaves** switches to separate foliage where available. **3D view** restores the same angle and zoom. **Back** returns to the farm. The preview shows the most recent item on this visit. Your inventory survives a reload.
 4. **Sow gaps** replants the empty spots with the same crop. Use **Water seedlings** and **Next day** to grow them. You can pick more while those seedlings grow. The new gaps wait for the next sowing. Once the whole section is empty, choose any seed, then **Plant seeds** and **Water**. Try free kale for a one-day crop. Use **Market** to sell the contents of your basket.
 5. Press T or **Map**. Choose a field on the map or by number, then section A, B, C or D. This puts you at that section's aisle. You can walk across fields within a connected block. The map also lets you travel to distant blocks, yards and the other valley. Each of the 103 fields has four independently managed sections. Harvesting works one plant or clump at a time. Each pick adds one unit of produce.
 6. Choose a farmyard from the map. Approach a worker to talk, an animal to feed it, or an orchard tree to pick apples. Press X or **Next nearby** to choose between nearby subjects. Feed costs one coin per group per day. Use **Walk in** at the greenhouse for the indoor beds. In each valley you can pick 24 tomatoes and 24 peppers individually. Vines stand until the last ripe fruit in the bed is picked. These fruits, the initial basil and orchard apples sell immediately. All beds accept the regular 12 seed varieties.
@@ -32,11 +32,25 @@ Download **one** HTML file and open it in Chrome. Every edition contains both va
 
 Coins are game currency. The browser saves progress locally after each action where storage is available. Use the disk button → **Export save** before moving the HTML, clearing browser data or changing devices. Open the other copy, choose **Import save**, then confirm replacement. If you see a temporary-save warning, export before closing. There is no server or account.
 
+## Five ways to pick
+
+| What to try | Watch the farmer |
+| --- | --- |
+| Carrots, beets and leeks | Grip the crown, rock it loose and ease the root out. |
+| Pumpkins, cabbage and lettuce | Centre both hands around the crop, bend the knees and lift together. |
+| Lavender, wheat, sunflowers and outdoor kale or chard | Gather the stalks with one glove and close the shears with the other. |
+| Tomatoes, peppers and apples | Turn the wrist to release the fruit and carry it to the basket. |
+| Basil | Pinch with the thumb and forefinger. |
+
 ## A closer look
+
+| Savoy cabbage in the game | Reference photograph |
+| --- | --- |
+| ![Rotated cabbage with ribbed wrappers](docs/savoy.jpg) | ![The photograph in the crop viewer](docs/savoy-photo.jpg) |
 
 ![A picked carrot in the rotating viewer](docs/carrot.jpg)
 
-For a quick example, start on foot and choose **Map → Field 2 → B** at Two Jack Lake. Pick a carrot and open **View pick**. Try **Field 16 → B** in Bow Valley for pumpkins. The carrots, pumpkins and apples in hand use real scanned models. Standing crops share photographic surface details on their own 3D shapes. See the [photographs, models and licences](PHOTO_CREDITS.md).
+For a quick example, start on foot and choose **Map → Field 2 → B** at Two Jack Lake. Pick a carrot and open **View pick**. Try **Field 16 → B** in Bow Valley for pumpkins. The carrots, pumpkins and apples in hand use real scanned models. The game bundles 24 real photographs. Detailed plants sample the matching crop for leaf veins, peel, petals and other surface texture. Their shape and wind response are modelled in 3D. See the [photographs, models and licences](PHOTO_CREDITS.md).
 
 From **Tours**, choose **Fields** → a crop → **Close-up**. Drag to orbit a leaf and use the wheel to zoom. Press **G** to compare still air, breeze and gusts. Try the sunset button to see light through the edges of a cabbage or along the veins of a sunflower.
 

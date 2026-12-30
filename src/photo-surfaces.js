@@ -1,127 +1,118 @@
-// Full diffuse maps from Poly Haven. See PHOTO_CREDITS.md for sources.
-// These are measured colour variations, read as data relative to the
-// surrounding leaf, peel or petal. The plant still supplies its own pigment.
+// The same source serves both the photo viewer and the 3D material.
+// See PHOTO_CREDITS.md for the 24 specimens and three object scans.
 import * as T from 'three'
+import {specimens,foliage,photoURL} from './specimens.js'
 
-const scans={}
-for(const part of ['leaf','flower','skin','root']){
-  const uniform=scans[part+'Scan']={value:null}
-  const source=globalThis.__atlas?.[part+'_scan.webp']
-  if(!source)continue
-  const image=new Image()
-  image.decoding='async'
-  image.onload=()=>{
-    const map=new T.Texture(image)
-    map.name=part+'_scan'
-    map.flipY=false
-    map.anisotropy=4
-    map.needsUpdate=true
-    uniform.value=map
-  }
-  image.src=source
-}
-
+const scans=Array.from({length:4},()=>({value:null}))
+const cells=Object.fromEntries(specimens.map(([key],i)=>[key,
+  [i%3+3*(Math.floor(i/6)%2),Math.floor(i%6/3)+2*Math.floor(i/12)]]))
 const {PI,sin,cos}=Math
-// Coordinates measured with the origin at top left, in 1024ths. Trace
-// along a photographed midrib and fan across its actual side veins. Each
-// continuous surface keeps its specimen and orientation at both distances.
-export function surfaceUV(out,mode,index,t,q){
-  const u=(2*q-1)*(index%2?1:-1)
-  let x=0,y=0
+export function surfaceUV(out,mode,index,t,q,kind){
+  if(mode===0||mode===-7){out.push(0,0);return}
+  const [x,y]=cells[mode>0?foliage[kind]??kind:kind]
+  const across=(2*q-1)*(index%2?1:-1)
+  let s,v
   if(mode>0){
-    const wave=sin(PI*t)
-    if(mode===3||mode===5){
-      // Narrow blades along the small lance-shaped specimen.
-      x=601-292*t
-      y=367+23*t+u*(7+34*wave*t**.48)
-    }else if(index%3===0){
-      x=632-297*t
-      y=147+19*t+u*(72-54*t+55*wave)
-    }else if(index%3===1){
-      x=874-425*t
-      y=896+14*t+22*t*t*t+u*(72-54*t+45*wave)
-    }else{
-      x=638-412*t
-      y=637+16*t+38*t*t+u*(77-58*t+55*wave)
-    }
-  }else if(mode===-4||mode===-6){
-    // Gazania ray, with a pleat running out from the narrow base.
-    x=159-121*t
-    y=39-3*t+12*t*t+u*(2+10*sin(PI*t**1.34))
+    // Trace the photographed rib to the tip. Vary width between leaves,
+    // keeping the vein in register even when a leaf folds or twists.
+    s=.5+(.406+.016*(index%4))*across*sin(PI*(.12+.82*t))**.62
+    v=.044+.91*t
+  }else if(mode===-4){
+    s=.045+.026*across*sin(PI*t)
+    v=.100-.078*t
   }else if(mode===-3){
-    x=72+32*t*cos(q*2*PI)
-    y=448+32*t*sin(q*2*PI)
-  }else if(mode===-1||mode===-2||mode===-5||mode===-8){
-    // A tilted projection keeps the UVs continuous at the seam and
-    // converges to one point at each pole. Turn the skin on each fruit.
-    const angle=q*2*PI+index*2.4,r=sin(PI*t)
-    const root=mode===-8
-    x=(root?416:339)+(root?88:87)*cos(angle)*r
-    y=(root?482:456)+129*cos(PI*t)+46*r*sin(angle)
+    s=.5+.453*t*cos(q*2*PI)
+    v=.5+.453*t*sin(q*2*PI)
+  }else{
+    // Roll the skin around closed fruit. The seam and both poles meet.
+    const a=q*2*PI+index*2.4,r=sin(PI*t)
+    s=.5+.43*cos(a)*r
+    v=.5-.41*cos(PI*t)+.135*sin(a)*r
   }
-  out.push(Math.round(x*64),Math.round(y*64))
+  out.push(Math.round((x+s)*65535/6),Math.round((y+v)*65535/4))
 }
 
 export function bindScans(shader){
-  Object.assign(shader.uniforms,scans)
+  scans.forEach((uniform,i)=>shader.uniforms['crop'+i]=uniform)
   shader.vertexShader='varying vec2 surface;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
     surface=uv;
   `)
   shader.fragmentShader=`
-    uniform sampler2D leafScan,flowerScan,skinScan,rootScan;
+    uniform sampler2D crop0,crop1,crop2,crop3;
     varying vec2 surface;
   `+shader.fragmentShader
 }
 
-// One additional lookup per covered fragment. Fade the contribution
-// before mipmaps reach adjacent atlas islands. An undecoded sampler is
-// black, so the base material remains visible during asynchronous decode.
+// Remove low-frequency lighting from the photograph before the sun,
+// sky and moving highlights are applied. Fall back to the live pigment
+// during decode and fade the detail before mips can bleed across cells.
 export const scanFinish=`
   vec2 footprint=fwidth(surface);
-  float coverage=1.-smoothstep(.003,.021,max(footprint.x,footprint.y));
+  float coverage=1.-smoothstep(.001,.009,max(footprint.x,footprint.y));
   if(coverage>0.&&surface.x>0.){
-    vec3 texel;
-    float structure;
-    if(blade.z>.5){
-      texel=texture2D(leafScan,surface).rgb;
-      float tissue=dot(texel,vec3(.31,.58,.11));
-      structure=clamp((tissue-.232)*5.,-.55,.57);
-      float spot=smoothstep(.004,.095,texel.r-texel.g);
-      float weight=coverage*smoothstep(.018,.092,tissue);
-      diffuseColor.rgb*=1.+weight*(structure*vec3(1.08,.93,.68)+spot*vec3(.49,-.5,-.58));
-      skin+=weight*(.15*spot-.12*structure);
-      relief+=weight*(.16*structure-.042*spot);
+    vec2 coord=fract(surface*2.);
+    vec3 texel,localMean;
+    if(surface.y<.5){
+      if(surface.x<.5){texel=texture2D(crop0,coord).rgb;localMean=textureLod(crop0,coord,4.).rgb;}
+      else{texel=texture2D(crop1,coord).rgb;localMean=textureLod(crop1,coord,4.).rgb;}
     }else{
-      if(blade.z< -7.5){
-        texel=texture2D(rootScan,surface).rgb;
-        structure=(dot(texel,vec3(.37,.42,.21))-.294)*3.4;
-        skin=.61;
-      }else if((blade.z> -4.5&&blade.z< -2.5)||blade.z< -5.5){
-        texel=texture2D(flowerScan,surface).rgb;
-        structure=(texel.g-(abs(blade.z+3.)<.25?.33:.58))*2.8;
-        skin=.49;
-      }else{
-        texel=texture2D(skinScan,surface).rgb;
-        structure=(texel.g-.428)*3.2;
-        if(blade.z< -4.5)skin=.53;
-      }
-      structure=clamp(structure,-.42,.54)*coverage*smoothstep(.012,.08,texel.r);
-      diffuseColor.rgb*=1.+structure;
-      skin-=.18*structure;
-      relief+=.117*structure;
+      if(surface.x<.5){texel=texture2D(crop2,coord).rgb;localMean=textureLod(crop2,coord,4.).rgb;}
+      else{texel=texture2D(crop3,coord).rgb;localMean=textureLod(crop3,coord,4.).rgb;}
     }
+    vec3 detail=texel-localMean;
+    vec3 luminance=vec3(.30,.58,.12);
+    float structure=clamp(dot(.78*texel+2.1*detail,luminance)-.314,-.44,.65);
+    float weight=coverage*smoothstep(.015,.087,dot(localMean,luminance));
+    if(blade.z< -7.5)skin=.61;
+    else if(blade.z< -2.5)skin=.51;
+    diffuseColor.rgb*=1.+weight*(structure+.54*detail);
+    skin-=weight*.16*structure;
+    relief+=weight*.143*structure;
   }
 `
 
-// A paused first frame can leave all four maps waiting for the first
-// valley change. Spread their uploads across separate idle callbacks.
-export function warmPhotos(renderer,defer){
-  const maps=Object.values(scans)
-  function next(){
-    const map=maps.shift().value
-    if(map)renderer.initTexture(map)
-    if(maps.length)defer(next)
-  }
-  defer(next)
+const size=384
+async function stamp(ctx,[key,x,y,tx,ty,wx,wy],i){
+  // Orchard apples use a scan. Decode their comparison photo only on demand.
+  if(key==='apple'&&globalThis.__atlas['apple.mesh'])return
+  const image=new Image()
+  image.src=photoURL(key)
+  await image.decode()
+  // The original lavender photo has a clockwise EXIF orientation.
+  if(key==='lavender')[x,y,tx,ty,wx,wy]=[y,1-x,ty,1-tx,wy,-wx]
+  const {width:w,height:h}=image
+  const source=new DOMMatrix([2*wx*w,2*wy*h,(tx-x)*w,(ty-y)*h,(x-wx)*w,(y-wy)*h])
+  const {a,b,c,d,e,f}=source.inverse()
+  ctx.save()
+  ctx.translate((i%3)*size,Math.floor(i/3)*size)
+  ctx.scale(size,size)
+  ctx.beginPath()
+  ctx.rect(0,0,1,1)
+  ctx.clip()
+  ctx.transform(a,b,c,d,e,f)
+  ctx.drawImage(image,0,0)
+  ctx.restore()
+}
+
+// Decode at most six pictures together and upload just four small shared
+// sheets. No new material or draw call per plant. Capture waits for all four.
+let ready
+export function warmPhotos(renderer,defer=fn=>fn()){
+  return ready??=(async()=>{
+    for(let i=0;i<scans.length;i++){
+      await new Promise(resolve=>defer(resolve))
+      const sheet=document.createElement('canvas')
+      sheet.width=size*3
+      sheet.height=size*2
+      const ctx=sheet.getContext('2d',{alpha:false})
+      await Promise.all(specimens.slice(i*6,i*6+6).map((spec,j)=>stamp(ctx,spec,j)))
+      const map=new T.CanvasTexture(sheet)
+      map.name='crop'+i
+      map.flipY=false
+      map.anisotropy=4
+      renderer.initTexture(map)
+      scans[i].value=map
+    }
+  })()
 }

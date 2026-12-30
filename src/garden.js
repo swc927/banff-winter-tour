@@ -1,6 +1,7 @@
 // A heated market garden on each main farm. Local y=0 is the snow surface.
 // Keep the central aisle and both the frame and the doorway at human scale.
 import * as T from 'three'
+import {cropGrip} from './grips.js'
 import {randomSource} from './elevation.js'
 import {timberGrain} from './farm.js'
 import {Plant,plantCrops} from './crops.js'
@@ -358,7 +359,7 @@ export function tendGarden(patch,rail,signs){
     if(ripe){
       const b=gardenBeds.find(b=>b.id===id)
       const crop=type==='plum'?'tomato':type==='gold'?'pepper':type
-      const grip=mesh.name.startsWith('Ripe · ')?m.elements[13]-b.y:grips[crop]??.112
+      const grip=mesh.name.startsWith('Ripe · ')?m.elements[13]-b.y:grips[crop]??cropGrip(crop)
       standing.get(id).push({mesh,index:mesh.count,m,id,slot,crop,cultivar:type,
         u:m.elements[12],v:m.elements[14],y:b.y,grip})
     }

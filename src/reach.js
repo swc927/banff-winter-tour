@@ -1,11 +1,9 @@
 // All coordinates here are in the same frame as the visitor's feet. Search
 // for a stance on this side of the crop, including alongside a raised bed.
 import {Vector3} from 'three'
+import {cropGrip,method} from './grips.js'
 const {cos,sin,hypot,atan2,abs}=Math
 const relative=a=>atan2(sin(a),cos(a))
-const grips={sunflower:.62,grain:.34,corn:.84,apple:1.49,carrot:.08}
-
-export const cropGrip=crop=>grips[crop]??.112
 
 function stance(t,x,z,face,blocked,ground){
   const radius=t.standOff??(t.kind==='fruit'?.42:.49)
@@ -13,8 +11,8 @@ function stance(t,x,z,face,blocked,ground){
   const contact=t.y+(t.grip??cropGrip(t.crop))
   // Try a straight approach first, then step round the corner if necessary.
   for(const d of [radius,.57,.66,.74,.82]){
-    for(const offset of [0,1,-1,2,-2,3,-3,4,-4,5,-5,6,-6]){
-      const a=bearing+offset*Math.PI/12
+    for(const turn of [0,1,-1,2,-2,3,-3,4,-4,5,-5,6,-6]){
+      const a=bearing+turn*Math.PI/12
       const u=t.x+sin(a)*d,v=t.z+cos(a)*d
       const y=contact-ground(u,v)
       if(y<-.04||y>1.75||d>.58&&(y<.16||y>1.52))continue
@@ -22,9 +20,12 @@ function stance(t,x,z,face,blocked,ground){
       let i=1
       while(i<=n&&!blocked(x+(u-x)*i/n,z+(v-z)*i/n))i++
       if(i<=n)continue
-      // Aim slightly to the left, putting the stem under the right hand.
-      const yaw=a+Math.asin(.17/d)
-      return {x:u,z:v,yaw,point:new Vector3(Math.sqrt(d*d-.17*.17),y,.17)}
+      // Centre broad heads between both hands. Turn so that the stem
+      // falls beneath the working glove for single-handed tasks.
+      const grip=method(t.crop,t.kind)
+      const offset=grip==='cradle'?0:grip==='cut'?.062:.17
+      const yaw=a+Math.asin(offset/d)
+      return {x:u,z:v,yaw,point:new Vector3(Math.sqrt(d*d-offset*offset),y,offset)}
     }
   }
 }

@@ -1,6 +1,7 @@
 // All motion is measured in the visitor's local +X frame. The wrist bones
 // are solved by the walker after choosing the grip and shoulder targets.
-import {InstancedMesh,IcosahedronGeometry,MeshLambertMaterial,Object3D} from 'three'
+import {clippers,fitGlove,method,tempo} from './grips.js'
+import {Box3,InstancedMesh,IcosahedronGeometry,MeshLambertMaterial,Object3D} from 'three'
 import {Skin,cos,sin,pivot,V} from './sculpt.js'
 
 const smooth=x=>(x=Math.min(1,Math.max(0,x)),x*x*(3-2*x))
@@ -27,7 +28,7 @@ function wateringCan(rig){
   return can
 }
 
-function produce(rig,fruit,filled=true){
+function produce(rig,fruit,filled=true,sling=false){
   const food=pivot(rig),bag=new Skin()
   if(fruit){
     food.name='Picked apple'
@@ -43,13 +44,15 @@ function produce(rig,fruit,filled=true){
         [h+.014,.108+i*.005,.083+i*.003]],i%2?0xb07a46:0xd6a971,24)
     }
     bag.ell(0,-.204,0,.12,.015,.092,0x8e5c36)
-    bag.ell(0,-.127,0,.144,.018,.104,0x66472d)
+    bag.ell(0,filled?-.127:-.192,0,.144,.018,.104,0x66472d)
     for(let j=0;j<18;j++){
       const a=j*Math.PI/9,c=cos(a),s=sin(a)
       bag.rod([c*.108,-.216,s*.085],[c*.147,-.103,s*.108],.004,0x95603a,.004,4)
     }
     const handle=t=>[0,-.113+.113*sin(t),.098*cos(t)]
-    for(let i=0;i<14;i++)bag.link(handle(i*Math.PI/14),handle((i+1)*Math.PI/14),.008,0x70401e)
+    if(sling){
+      for(const s of [-1,1])bag.rod([0,-.115,.098*s],[-.165,-.015,.065*s],.01,0x6e432c)
+    }else for(let i=0;i<14;i++)bag.link(handle(i*Math.PI/14),handle((i+1)*Math.PI/14),.008,0x70401e)
     if(filled)for(let j=0;j<6;j++){
       const x=.092*cos(j*2.4),z=.061*sin(j*2.4)
       bag.ell(x,-.094,z,.051,.049,.037,[0x708444,0xa4af58,0x637834][j%3],-x*7,z*4,9)
@@ -103,7 +106,8 @@ export function chores(rig){
   let task='',start,age,can,basket,apple,drops,raised,fruit
   const hand=V(),source=V()
   const state={blend:0,sink:0,lean:0,turn:0,nod:0,reach:0,scan:0}
-  let pick,trug
+  let pick,trug,apron,shears
+  const centre=V(),wideAxis=V()
   function act(action,zone,target){
     if(pick){
       const old=pick
@@ -111,9 +115,21 @@ export function chores(rig){
       if(old.scale){old.model.removeFromParent();old.model.scale.copy(old.scale)}
       if(!old.picked)old.lift?.(0)
       if(trug)trug.visible=false
+      if(apron)apron.visible=false
+      shears?.(hand,0,0,0)
       old.finish?.(!!old.picked)
     }
     pick=target
+    if(pick){
+      const {crop,kind,model}=pick
+      pick.style=method(crop,kind)
+      pick.rate=tempo(crop,kind)
+      if(pick.style==='cradle'){
+        const box=model?new Box3().setFromObject(model):new Box3()
+        pick.centre=box.getCenter(V())
+        pick.radius=Math.max(.085,Math.min(.182,box.getSize(V()).z*(crop==='squash'?.48:.405)))
+      }
+    }
     fruit=zone==='fruit'
     raised=zone==='bed'||zone==='garden'
     task=action==='plant'?'sow':action==='pet'?'feed':action
@@ -130,6 +146,7 @@ export function chores(rig){
     start??=time
     age=time-start
     if(pick&&age>=0){
+      age/=pick.rate
       // A dropped frame must never skip the contact or double the reward.
       if(!pick.released)age=Math.min(age,.91)
       if(age>=2.31){act(null);return}
@@ -142,7 +159,18 @@ export function chores(rig){
       state.shift=.19*stretch*bend
       state.overhead=smooth((pick.point.y-1.15)/.25)*state.blend
       state.lean=(.10+1.08*crouch+.63*stretch)*bend
-      state.turn=.12*bend-.19*smooth((age-1.23)/.55)*state.blend
+      const wide=pick.style==='cradle',cut=pick.style==='cut'
+      const tension=smooth((age-.58)/.20)*smooth((1.03-age)/.21)
+      const carry=smooth((age-.91)/.56)*smooth((2.31-age)/.58)
+      // Knees and shoulders take the strain before the weight comes free.
+      if(wide){
+        state.sink+=.024*tension+.061*carry
+        state.lean+=.085*carry
+      }else if(pick.style==='root'){
+        state.shift-=.023*tension
+        state.lean+=.024*tension*sin(age*29)
+      }
+      state.turn=(wide?0:cut?.055:.12)*bend-(wide?.025:.19)*smooth((age-1.23)/.55)*state.blend
       state.nod=(.33*crouch+.34*Math.max(0,pick.point.y-1.25))*bend-.23*state.blend*(1-bend)
       state.scan=pick.point.y>1.27?0:state.blend
       return state
@@ -164,24 +192,46 @@ export function chores(rig){
     state.scan=deep?1-lift:!friendly?1:0
     return state
   }
-  function pickingHand({palm,side},shoulder){
-    const {point,model}=pick
-    const {blend}=state
+  function pickingHand(leg,shoulder){
+    const {palm,side}=leg
+    const {point,model,style,crop}=pick
+    const {blend}=state,wide=style==='cradle',cut=style==='cut'
+    const root=style==='root',pinch=style==='pinch',twist=style==='twist'
+    const open=smooth((age-.22)/.29),close=smooth((age-.51)/.164)
+    const release=smooth((age-1.79)/.17),retire=smooth((age-2.03)/.28)
+    const grip=close*(1-release),curl=.42*(1-open)+.37*retire
     const rise=smooth((age-.9)/.58)
     const drop=smooth((age-1.5)/.34)
-    const pull=pick.kind==='garden'?smooth((age-.59)/.31):smooth((age-.74)/.16)
     const secure=smooth((age-1.81)/.16)
-    const twist=smooth((age-.59)/.16)*(1-rise)
-    if(side<0){
-      // Keep the basket outside the knee in the squat, then bring its
-      // handle under the opposite hand as the weight transfers.
+    const loosen=smooth((age-.56)/.30)*(1-rise)
+    // A root resists two short tugs. A blade closes before a sheaf can
+    // move. Fruit rolls up into the palm before the stem releases.
+    const tug=root?.17*smooth((age-.62)/.08)-.14*smooth((age-.70)/.06)+
+      .97*smooth((age-.76)/.14):0
+    const pull=pick.kind==='garden'?smooth((age-.59)/.31):
+      root?tug:cut?smooth((age-.80)/.10):wide?smooth((age-.652)/.248):
+      twist?smooth((age-.68)/.22):smooth((age-.74)/.16)
+    const show=smooth(age/.22)*(1-retire)
+    const assisted=cut||wide
+    if(assisted){
+      // A waist-mounted trug leaves both arms free. Keep it on the hip
+      // through the crouch and draw it across as the shoulders rise.
+      apron??=produce(rig,false,false,true)
+      apron.visible=true
+      apron.position.set(.04+.339*rise,.77+.238*rise,-.377*(1-rise))
+      const scale=(wide?1.84:1.34)*show
+      apron.scale.set(scale,1.12*show,scale)
+      apron.rotation.y=.53*(1-rise)
+    }
+    if(side<0&&!assisted){
       hand.set(.12,-.285,-.15).add(shoulder)
       hand.lerp(source.set(.343,1.053,-.108),rise)
       palm.position.lerp(hand,blend)
+      fitGlove(leg,.9*blend)
       trug??=produce(rig,false,false)
       trug.visible=true
       trug.position.copy(palm.position)
-      trug.scale.setScalar(smooth(age/.22)*smooth((2.31-age)/.28))
+      trug.scale.setScalar(show)
       trug.rotation.z=.07*sin(7*age)*(1-drop)
       return
     }
@@ -190,17 +240,46 @@ export function chores(rig){
       const slide=smooth((pull-.2)/.8)
       hand.y+=.15*slide+.044*sin(Math.PI*slide)
     }else hand.y+=(pick.pull??(point.y>1.28?-.07:.07))*pull
-    // Ease out along the stalk before swinging across. The glove stays
-    // at the selected coordinates while the wrist turns to free the stem.
-    hand.lerp(source.set(.438,1.21,.14),rise)
-    hand.lerp(source.set(.412,.983,-.079),drop)
+    if(cut&&side<0){
+      // Sweep in under the supporting hand, close over the stem, then
+      // retreat with the blades together, well clear of the stalk.
+      const shear=smooth((age-.44)/.22)*smooth((1.14-age)/.31)
+      const shut=smooth((age-.702)/.092)
+      hand.set(point.x,point.y-.119,point.z-.138)
+      hand.lerp(source.set(.206,-.326,-.109).add(shoulder),1-shear)
+      palm.position.lerp(hand,blend)
+      palm.position.sub(shoulder).clampLength(0,.574).add(shoulder)
+      palm.rotation.x=-1.19*shear
+      fitGlove(leg,(.52+.33*shut)*blend)
+      shears??=clippers(rig)
+      shears(palm.position,(1-shear)*1.31,shut,show)
+      return
+    }
+    const altitude=wide?1.085:cut?1.163:pinch?1.136:root?1.236:1.21
+    hand.lerp(source.set(wide?.404:.438,altitude,wide?0:cut?.058:.14),rise)
+    // Round the path from ground to chest. Cradle a heavy load without
+    // the pronounced recoil or reorientation of a pulled taproot.
+    hand.x+=(wide?.03:root?.072:.042)*sin(Math.PI*rise)
+    if(assisted)hand.lerp(source.set(.379,wide?.94:.959,0),drop)
+    else hand.lerp(source.set(.412,.983,-.079),drop)
+    if(wide){
+      hand.y-=.022*grip
+      hand.z+=side*(pick.radius+.059*open*(1-close)+.079*release)
+    }
     palm.position.lerp(hand,blend)
     palm.position.x+=.14*sin(Math.PI*blend)
-    // Keep some flex in the elbow. The fully bent stance is within this
-    // radius, but the wrist must follow an arc on the way down and back.
     palm.position.sub(shoulder).clampLength(0,.574).add(shoulder)
-    palm.rotation.z+=((point.y>1.28?1.84:.16)*(1-rise)+.61*rise-.31*drop-palm.rotation.z)*blend
-    palm.rotation.y=-.39*twist
+    if(twist)leg.fruitGrip=loosen
+    const roll=wide?.71*side*grip:twist?-.62*loosen:root?.28*loosen*sin(age*30):cut?.47*grip:.13*grip
+    const swivel=twist?-.92*loosen:root?-.43*loosen:cut?-.29*grip:wide?-.12*side*grip:-.21*loosen
+    const tilt=wide?.37*grip:(point.y>1.28?1.84:.16)*(1-rise)+.61*rise-.31*drop
+    palm.rotation.set(roll,swivel,palm.rotation.z+(tilt-palm.rotation.z)*blend)
+    const wrap=wide?.41:twist?.62:cut?.93:root?.89:.81
+    fitGlove(leg,curl+(pinch?0:wrap*grip),pinch?grip:0)
+    if(wide&&side<0){
+      centre.copy(palm.position)
+      return
+    }
     if(!pick.released&&age>=.59){
       pick.lift?.(pull)
       if(age>=.9){
@@ -213,10 +292,25 @@ export function chores(rig){
       }
     }
     if(pick.picked&&model){
-      model.position.copy(palm.position)
-      model.position.lerp(source.copy(trug.position).add(hand.set(.04,-.132,0)),secure)
-      model.rotation.z=-.15*rise+.42*drop
-      model.scale.copy(pick.scale).multiplyScalar(trug.scale.x)
+      const basket=assisted?apron:trug
+      if(wide){
+        model.position.lerpVectors(centre,palm.position,.5)
+        model.position.y+=.022*grip
+        model.rotation.set(.035*rise,.14*rise,-.06*rise)
+      }else{
+        model.position.copy(palm.position)
+        const tip=cut?(crop==='sunflower'?-.48:-.32)*rise:root?.32*rise:twist?.28*loosen:0
+        model.rotation.set(tip,swivel,-.15*rise+(root?1.4:.42)*drop)
+        // Garden fruit hangs below its stem. Settle the skin into the
+        // curled fingers as it comes free instead of lifting by the stalk.
+        if(twist&&crop!=='apple'){
+          const h=crop==='pepper'?.036:model.name==='Picked plum'?.028:.022
+          model.position.add(hand.set(0,h*smooth((age-.9)/.13),0).applyQuaternion(model.quaternion))
+        }
+      }
+      model.position.lerp(source.copy(basket.position).add(hand.set(root?-.044:assisted?0:.04,wide?-.066:root?-.061:-.132,0)),secure)
+      model.scale.copy(pick.scale).multiplyScalar(show)
+      if(wide)model.position.sub(wideAxis.copy(pick.centre).applyQuaternion(model.quaternion).multiplyScalar(show))
     }
   }
   function pose(leg,shoulder){

@@ -124,7 +124,13 @@
 #pickView:active{cursor:grabbing}
 #pickView header{position:static;display:block;pointer-events:none}
 #pickView h2{font-size:clamp(25px,5vh,53px)}
-#pickView footer{position:static;width:auto;display:flex;align-items:center;gap:6px;background:#0a2825cf;border:1px solid #ffffff30;border-radius:16px;padding:5px;pointer-events:auto}
+#pickView footer{position:static;width:auto;display:flex;flex-direction:row;align-items:center;gap:6px;background:#0a2825cf;border:1px solid #ffffff30;border-radius:16px;padding:5px;pointer-events:auto}
 #pickView span{font-size:13px;padding:0 10px}
 #range #pickView button{background:#ffffff24;min-width:38px}
 #range #pickView [data-r=back]{background:#ffda89;color:#183628}
+#pickView.photo{background:#102e29;cursor:default}
+#pickView.photo span,#range #pickView [hidden]{display:none}
+#reference{position:relative;flex:1;width:100%;margin:2vh 0;container-type:size}
+#reference img{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:100%;max-height:100%;border-radius:12px;box-shadow:0 6px 21px #061e1e61}
+#reference img.upright{transform:translate(-50%,-50%) rotate(90deg);max-width:100cqh;max-height:100cqw}
+@media(max-width:410px){#pickView span{display:none}#range #pickView button{padding-inline:9px}}

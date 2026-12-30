@@ -1,4 +1,4 @@
-import {cropGrip} from './reach.js'
+import {cropGrip,method} from './grips.js'
 import {fieldBorders} from './borders.js'
 import {clump} from './mid-plants.js'
 import * as T from 'three'
@@ -203,8 +203,10 @@ export function harvest(scene,shape,rail,u){
     }
     if(!held)return
     // A resisted tug, then the root gives and follows the picking hand.
-    const grip=cropGrip(crops[plant.key][0])
-    const lean=(.19+.065*sin(phase*PI*3))*phase
+    const crop=crops[plant.key][0],grip=cropGrip(crop)
+    const style=method(crop,'field')
+    const lean=style==='cradle'?.074*phase:style==='cut'?.28*phase:
+      (.19+.065*sin(phase*PI*3))*phase
     pivot.makeRotationAxis(axis.set(dz,0,-dx),lean).multiply(base)
     // Rotate around the point in the glove, which rises along a straight
     // path. The root swings free below it, even on the taller stalks.

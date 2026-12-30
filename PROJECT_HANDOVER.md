@@ -1,16 +1,18 @@
 # Project handover
 
-Continue Banff Winter version 2.2.0 on `main` in [swc927/banff-winter-tour](https://github.com/swc927/banff-winter-tour).
+Continue Banff Winter version 2.3.0 on `main` in [swc927/banff-winter-tour](https://github.com/swc927/banff-winter-tour).
 
-[Version 2.2.0](https://github.com/swc927/banff-winter-tour/releases/tag/v2.2.0) distributes four standalone files through GitHub Releases. Attach `dist/Banff-Farmland.html`, `dist/Banff-Homestead.html` and `dist/Banff-Fields.html` as built and `dist/Banff.html` as `Banff-Winter.html`. All four play offline.
+[Version 2.3.0](https://github.com/swc927/banff-winter-tour/releases/tag/v2.3.0) distributes four standalone files through GitHub Releases. Attach `dist/Banff-Farmland.html`, `dist/Banff-Homestead.html` and `dist/Banff-Fields.html` as built and `dist/Banff.html` as `Banff-Winter.html`. All four play offline.
 
 ## Harvest by hand
 
-* `src/range.js` asks the current section, greenhouse or orchard for the nearest available target. `src/reach.js` finds a reachable stance and `src/handwork.js` blends into the pull and basket transfer. The game commits exactly once at detachment, 0.90 s into a 2.31 s action after approach. Moving away before that event restores the crop. The household uses the same controller through `src/smallholding.js`.
+* `src/range.js` asks the current section, greenhouse or orchard for the nearest available target. `src/reach.js` lines up the working hand or centres the body for a two-handed lift. `src/grips.js` sets height, method and timing and builds the articulated gloves and shears on demand. `src/handwork.js` blends the approach, grip, release and basket transfer. After approach the game commits once at 0.90 × tempo seconds and finishes at 2.31 × tempo seconds. A late frame still has to process contact. Moving away before that event restores the crop. The household uses the same controller through `src/smallholding.js`.
 * `src/picking.js` maps stable field rows and slots to bits. Keep the coordinate hash and grid in sync with `src/harvest.js` and `src/tilth.js`. The original rows have 369,783 lake plants and 515,979 railway plants. Gaps are real across walk, inspection and distant views. `picks` records harvested locations and `infill` is a snapshot of the holes replanted together. Subtract just that snapshot at maturity. A newly picked hole stays empty. Opening a different crop requires clearing the section.
 * Version 1 imports still work. New saves also carry `bedPicks` for home beds, kitchen gardens and the orchard, plus `gathered` for individual yields beyond the original whole-bed allowance. Import limit is 768 KiB. A previously cleared plot stays empty. Game saves do not record gestures, selected views or a preview of the last item.
 * `src/garden.js` keeps vines and stakes anchored while three fruit per plant are harvested individually. On the final pick in a bed, it clears the bed for sowing. Deep plants use a reaching tool. Apples are picked individually from the low branches and packing crate, with 20 available each day. Field vegetables, wheat and flowers use one rooted plant or clump as the unit, including squash vines that show multiple pumpkins.
-* `src/produce.js` creates hand models on demand. `src/pick-view.js` displays the latest in the main WebGL renderer. See [photo sources and packing](PHOTO_CREDITS.md). Detailed crops share four photographic maps. The outdoor rows further away use simpler meshes. The extra field mask texture is allocated at first use.
+* `src/produce.js` creates hand models on demand. `src/pick-view.js` displays the latest in the main WebGL renderer. See [photo sources and packing](PHOTO_CREDITS.md). **Photo** and **Leaves** use the embedded WebPs without running the 3D preview under the photo. The outdoor rows further away use simpler meshes. The extra field mask texture is allocated at first use.
+
+* `src/specimens.js` identifies the photographic patches, their axes and the crop-to-foliage pairs. `tools/build.mjs` packages 24 metadata-free WebPs after the terrain and spruce payloads. `src/photo-surfaces.js` uses four shared 1152 × 768 sheets, six 384 px slots each. The scanned orchard apple needs its comparison photo only in the viewer. At most six photos decode together. A close-up reads its own tile for surface relief, local light variation and roughness. Full-resolution script captures wait for the sheets. The interactive player starts with the existing crop pigments and uploads the sheets during idle time.
 
 ## Working the land
 
@@ -87,7 +89,7 @@ The slope and shelter maps contain synthetic detail derived from the committed t
 
 ## Verification
 
-* `node tools/check-picking.mjs` checks planting slots and removal at different distances, including vine contact, cancellation and regrowth. `node tools/check-reap.mjs` checks glove targeting, interrupted actions and 40 raised-bed approaches. `node tools/check-photo.mjs` verifies photographic maps and UVs. `node tools/check-produce.mjs` checks packed positions, normals, UVs and triangle indices.
+* `node tools/check-picking.mjs` checks planting slots and removal at different distances, including vine contact, cancellation and regrowth. `node tools/check-reap.mjs` checks 16 crop grips, 40 raised-bed approaches, blade travel, two-hand alignment and interrupted actions. `node tools/check-photo.mjs` checks the 24 source digests and the UV tile of each mapped vertex in the field, greenhouse and hand models. `node tools/check-produce.mjs` checks packed positions, normals, UVs and triangle indices.
 
 * Run `node tools/check-land.mjs` for 412 valid landings, stocking, harvesting, watering, growth, replanting, full save round trips, v1 migration and bad input. `node tools/check-planted.mjs` checks each quarter against the drawn plants and soil texture.
 * `node tools/check-handwork.mjs` samples the boot soles 3,319 times at 80 Hz, tests upper-body actions, interruptions and character variation. `node tools/check-chores.mjs` reaches 39 interactions on foot, including 18 feeding targets, four workers, 16 beds and the orchard. It checks that reactions settle back to the animated pose.
@@ -118,23 +120,25 @@ npm test
 
 ### Timing comparison
 
-The 2.2 build spreads photo uploads across idle callbacks after the first scene is visible. The game reuses the main renderer to examine produce. A standalone edition is 34.74 MiB including all four surface maps and the three handheld scans.
+The 2.3 build spreads photo uploads across idle callbacks after the first scene is visible. The game reuses the main renderer to examine produce. A standalone edition is 37.74 MiB including the 24 source photos and the three handheld scans.
 
 Run `node tools/compare.mjs dist/Banff-Fields.html path/to/previous-fields.html 5` and repeat with `dist/Banff.html` and the previous lake edition. This local test alternates order, uses fresh Chrome contexts on the same Mac at 1280 × 720 with reduced motion, and measures navigation or click to the full scene's `data-ready` signal. The first pair is shown separately. The normal switch follows a one-second hold and a screenshot.
 
-| Local time in ms | 2.1 first pair | 2.2 first pair | 2.1 median of 5 | 2.2 median of 5 |
+| Local time in ms | 2.2 first pair | 2.3 first pair | 2.2 median of 5 | 2.3 median of 5 |
 | --- | ---: | ---: | ---: | ---: |
-| Open fields | 648 | 617 | 630 | 621 |
-| Fields to train | 94 | 89 | 90 | 89 |
-| Open lake | 648 | 611 | 623 | 628 |
-| Lake to train | 105 | 94 | 96 | 94 |
-| Return to lake | 22 | 23 | 20 | 22 |
-| Return to train | 14 | 16 | 15 | 16 |
+| Open fields | 724 | 696 | 724 | 769 |
+| Fields to train | 293 | 98 | 137 | 116 |
+| Open lake | 739 | 712 | 739 | 712 |
+| Lake to train | 124 | 121 | 124 | 121 |
+| Return to lake | 27 | 31 | 26 | 25 |
+| Return to train | 15 | 14 | 15 | 15 |
 
-A separate train-first run reached the railway in 675 ms and switched immediately to the lake in 281 ms. A fresh lake launch took 633 ms and an immediate switch to the railway took 285 ms. Entering the farm took 145 and 112 ms in those runs. First portrait took 31 and 30 ms to the second animation frame.
+A separate train-first run reached the railway in 739 ms and switched immediately to the lake in 333 ms. A fresh lake launch took 695 ms and an immediate switch to the railway took 334 ms. Entering the farm took 122 and 129 ms in those runs. First portrait took 48 and 40 ms to the second animation frame.
 
-For the on-foot edition the first visit took 801 ms and the median of five visits was 765 ms. Homestead took 837 and 837 ms respectively. These measure two animation frames after controls appeared. On four-second walks after a 1.4-second settling interval, 95th percentile frame intervals were 16.7 ms at the lake and 16.8 ms by the railway. This comparison excludes downloading the files. Small differences on one computer do not establish a speedup on other devices.
+For the on-foot edition the first visit took 5975 ms and the median of five visits was 767 ms. Homestead took 1569 and 830 ms respectively. These measure two animation frames after controls appeared. On four-second walks after a 1.4-second settling interval, 95th percentile frame intervals were 16.7 ms at the lake and 16.8 ms by the railway. This comparison excludes downloading the files. Small differences on one computer do not establish a speedup on other devices.
+
+In the on-foot test, the 5,975 ms first launch was an outlier. Five further launches, each with a fresh Chrome process and alternating between versions, took 861, 836, 817, 834 and 840 ms in 2.3 (median 836 ms) and 1,080, 869, 866, 843 and 964 ms in 2.2 (median 869 ms). The long delay did not repeat. Its cause is unknown.
 
 ## Limits and next actions
 
-The foreground river, railway, farms and mixed harvest season are invented. The distant planting pattern is a shader effect and individual plants become visible as you approach. Faces, winter clothes, hair and coats are procedurally modelled and still look stylised at close range. The new herds feed and shift in place. The farmers follow the same two routines at both main yards. The train approach resets after each pass. Ice and glass use intermittently refreshed reflection targets. Free flight can pass through objects. On foot, approximate collision volumes keep the visitor in the graded areas and out of furniture. Walkable interiors cover the main aisles and kitchen passage. The small cottage, neighbouring farm buildings and upper storeys are exterior scenery. Doors stay open. A single action covers a field quarter or a garden bed. Yard feeding is per group. The distant map jumps between sites, while the local walking controls stay within the graded blocks and farm boundaries. Kitchen furniture is scenic. The neighbours gesture at fixed positions. The frosted panes inside the kitchen diffuse the light. Cached reflections omit the visitor. The price of quicker switching is holding both worlds in memory. Test peak memory and frame pacing on physical phones before making claims about phone performance. The viewer runs offline and requires no deployment.
+The foreground river, railway, farms and mixed harvest season are invented. The distant planting pattern is a shader effect and individual plants become visible as you approach. Faces, winter clothes, hair and coats are procedurally modelled and still look stylised at close range. The new herds feed and shift in place. The farmers follow the same two routines at both main yards. The train approach resets after each pass. Ice and glass use intermittently refreshed reflection targets. Free flight can pass through objects. On foot, approximate collision volumes keep the visitor in the graded areas and out of furniture. Walkable interiors cover the main aisles and kitchen passage. The small cottage, neighbouring farm buildings and upper storeys are exterior scenery. Doors stay open. Planting and watering cover a section or bed. Harvesting is per plant, clump or fruit. Dense leaves can obscure the gloves. Yard feeding is per group. The distant map jumps between sites, while the local walking controls stay within the graded blocks and farm boundaries. Kitchen furniture is scenic. The neighbours gesture at fixed positions. The frosted panes inside the kitchen diffuse the light. Cached reflections omit the visitor. The price of quicker switching is holding both worlds in memory. Test peak memory and frame pacing on physical phones before making claims about phone performance. The viewer runs offline and requires no deployment.

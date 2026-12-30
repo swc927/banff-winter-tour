@@ -121,3 +121,63 @@ for(const bed of beds)for(const cols of [2,3]){
   }
 }
 console.log('PASS',bedsPicked,'raised-bed approaches and grips')
+
+// Test every picking technique through the full handoff, with a fresh
+// prop and the same reused pair of gloves for every pass.
+const {cropGrip,method,tempo}=await import('../src/grips.js')
+const palms=[1,-1].map(side=>worker.root.getObjectByName('Glove '+side))
+const elbows=[1,-1].map(side=>worker.root.getObjectByName('Forearm '+side))
+const crops=['squash','savoy','red','lettuce','carrot','beet','leek','tomato',
+  'apple','pepper','basil','kale','chard','sunflower','grain','lavender']
+for(const crop of crops){
+  const kind=crop==='apple'?'fruit':'field',style=method(crop,kind)
+  const offset=style==='cradle'?0:style==='cut'?.062:.17
+  const point=new Vector3(Math.sqrt(.49**2-offset**2),cropGrip(crop),offset)
+  const model=new Object3D(),pull=kind==='fruit'?-.07:.15
+  let progress=0,hits=0,done=0,recoil=false,opening
+  worker.act('harvest',kind,{crop,point,pull,kind,model,lift(n){
+    if(n<progress)recoil=true
+    progress=n
+  },commit(){assert.equal(progress,1);hits++},finish(ok){assert(ok);done++}})
+  for(let i=0;i<250&&!done;i++){
+    const prev=elbows.map(m=>m.position.clone())
+    worker.update(i*dt,0,0)
+    if(i)elbows.forEach((e,j)=>assert(e.position.distanceTo(prev[j])<.065,crop))
+    const age=i*dt/tempo(crop,kind)
+    if(style==='twist'&&age>1.04&&age<1.79){
+      // The fruit stays in the hand, beyond the end of the blue sleeve.
+      const h=crop==='pepper'?.036:crop==='tomato'?.022:0
+      item.set(0,-h,0).applyQuaternion(model.quaternion).add(model.position)
+      assert(item.distanceTo(palms[0].position)<.002,crop+' slipped out of grasp')
+      const sleeve=elbows[0]
+      const end=new Vector3(.307*sleeve.scale.x,0,0).applyQuaternion(sleeve.quaternion).add(sleeve.position)
+      assert(end.distanceTo(item)>.065,crop+' intersects sleeve')
+      assert(worker.root.getObjectByName('Picking cuff').visible)
+    }
+    if(age>.69&&age<.9){
+      const goal=point.clone()
+      goal.y+=pull*progress
+      item.copy(palms[0].position)
+      if(style==='cradle'){
+        assert(item.z-palms[1].position.z>.16)
+        item.lerp(palms[1].position,.5)
+        item.y+=.022
+      }
+      assert(item.distanceTo(goal)<.002,crop)
+      const glove=worker.root.getObjectByName('Leather work glove 1')
+      assert(glove.morphTargetInfluences[style==='pinch'?1:0]>.4)
+      if(style==='cut'){
+        const spread=worker.root.getObjectByName('Harvest blade 1').rotation.y-
+          worker.root.getObjectByName('Harvest blade -1').rotation.y
+        opening??=spread
+        if(age>.81)assert(opening>.75&&spread<0)
+      }
+    }
+  }
+  assert.equal(recoil,style==='root')
+  assert.equal(hits,1);assert.equal(done,1)
+  assert(!model.parent)
+  assert(!worker.root.getObjectByName('Leather work glove 1').visible)
+  assert(!worker.root.getObjectByName('Picking cuff')?.visible)
+}
+console.log('PASS',crops.length,'crop grips, two-hand alignment, shear stroke, resisted pull and cleanup')

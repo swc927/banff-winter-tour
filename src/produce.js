@@ -35,7 +35,7 @@ function picked(type){
   const data=globalThis.__atlas?.[type+'.mesh']
   if(data)return scan(type,data)
   if(type==='apple'||type==='tomato'||type==='pepper'||type==='gold'||type==='plum'||type==='basil'){
-    const p=new Plant(314,true)
+    const p=new Plant(314,true,false,type)
     if(type==='basil')growers.basil(p)
     else{
       const pepper=type==='pepper'||type==='gold',h=pepper?.078:type==='plum'?.061:.048

@@ -314,7 +314,7 @@ export function plantLibrary(variant=0){
     const seed=5925+37*Object.keys(plants).length+983*(variant%4)
     // The first visit only builds meshes that can be seen from this row.
     Object.defineProperty(plants,name,{enumerable:true,configurable:true,get(){
-      const p=new Plant(seed,variant>=4)
+      const p=new Plant(seed,variant>=4,false,name)
       forms[name](p)
       const geometry=p.geometry(),s=sizing[name]??1
       geometry.computeBoundingBox()

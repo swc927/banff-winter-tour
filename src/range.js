@@ -1,3 +1,4 @@
+import {photoURL,foliage} from './specimens.js'
 import {pickView} from './pick-view.js'
 import {produceMesh} from './produce.js'
 import {orchard} from './orchard.js'
@@ -62,7 +63,8 @@ export function countryside({desk,travel,visitHome,leave,eye,go,clear,swap,inspe
     </aside>
     <section id="pickView" role="dialog" aria-label="Last harvest" aria-modal="true" hidden>
       <header><small></small><h2></h2></header>
-      <footer><span>Drag to turn</span>${btn('less','−') }${btn('more','+') }${btn('back','Back','back')}</footer>
+      <div id="reference" hidden><img draggable="false" alt=""></div>
+      <footer><span>Drag to turn</span>${btn('less','−') }${btn('more','+') }${btn('photo','Photo')}${btn('leaf','Leaves')}${btn('back','Back','back')}</footer>
     </section>
     <div id="atlas" hidden>
       <section role="dialog" aria-label="Farm map" aria-modal="true">
@@ -82,17 +84,33 @@ export function countryside({desk,travel,visitHome,leave,eye,go,clear,swap,inspe
   const q=s=>hud.querySelector(s),button=id=>q('[data-r="'+id+'"]')
   const atlas=q('#atlas'),picker=q('#rSeed'),plot=q('#rPlot'),toast=q('#rToast')
   let world,v,site,rows,visitor,current,selected,stamp,timer,detail=false,chosen=0
-  let job,lastPick,preview
+  let job,lastPick,preview,photoKey
   const view=q('#pickView')
   button('more').setAttribute('aria-label','Zoom in')
   button('less').setAttribute('aria-label','Zoom out')
+  const ref=q('#reference'),img=q('#reference img')
+  function showPhoto(key){
+    photoKey=key
+    ref.hidden=!key
+    view.classList.toggle('photo',!!key)
+    button('leaf').hidden=!key||!foliage[lastPick.type]
+    button('leaf').textContent=key===lastPick.type?'Leaves':'Crop'
+    button('photo').textContent=key?'3D view':'Photo'
+    button('more').hidden=button('less').hidden=!!key
+    q('#pickView small').textContent=key?'Reference photo · CC0':lastPick.place
+    if(key){
+      img.alt=lastPick.name+(key===lastPick.type?'':' foliage')
+      img.classList.toggle('upright',key==='lavender')
+      img.src=photoURL(key)
+    }else img.removeAttribute('src')
+  }
   function sample(){
     if(job||!lastPick||detail||!atlas.hidden)return
     clear()
     preview=pickView(lastPick.type)
     view.hidden=false
     toast.hidden=true
-    q('#pickView small').textContent=lastPick.place
+    showPhoto(null)
     q('#pickView h2').textContent=lastPick.name
     q('#landHead').inert=q('#tend').inert=true
     hud.classList.add('preview')
@@ -100,6 +118,7 @@ export function countryside({desk,travel,visitHome,leave,eye,go,clear,swap,inspe
     button('back').focus({preventScroll:true})
   }
   function back(){
+    showPhoto(null)
     preview=null
     clear()
     view.hidden=true
@@ -110,7 +129,7 @@ export function countryside({desk,travel,visitHome,leave,eye,go,clear,swap,inspe
   }
   let drag
   view.onpointerdown=e=>{
-    if(e.target.closest('button'))return
+    if(!ref.hidden||e.target.closest('button'))return
     view.setPointerCapture(e.pointerId)
     drag=e
   }
@@ -119,7 +138,7 @@ export function countryside({desk,travel,visitHome,leave,eye,go,clear,swap,inspe
     preview?.rotate((e.clientX-drag.clientX)*.013,(e.clientY-drag.clientY)*.013)
     drag=e
   }
-  view.onwheel=e=>{e.preventDefault();preview?.zoom(-.001*e.deltaY)}
+  view.onwheel=e=>{e.preventDefault();if(ref.hidden)preview?.zoom(-.001*e.deltaY)}
   button('close').setAttribute('aria-label','Close map')
   const game=()=>desk.game
   const valley=()=>v?'Bow Valley':'Two Jack Lake'
@@ -393,15 +412,18 @@ export function countryside({desk,travel,visitHome,leave,eye,go,clear,swap,inspe
     }
     if(id.startsWith('land-'))return travel(+id.slice(5))
     if(['yard','garden','barn','house','site1','site2'].includes(id))return travel(id)
-    ;({sample,back,more:()=>preview.zoom(.12),less:()=>preview.zoom(-.12),home:()=>visitHome(),shop:()=>visitHome('market'),exit:leave,eye,map:toggleMap,
+    ;({sample,back,photo:()=>showPhoto(ref.hidden?lastPick.type:null),
+      leaf:()=>showPhoto(photoKey===lastPick.type?foliage[lastPick.type]:lastPick.type),
+      more:()=>preview.zoom(.12),less:()=>preview.zoom(-.12),home:()=>visitHome(),shop:()=>visitHome('market'),exit:leave,eye,map:toggleMap,
       close:closeMap,swap,look:closeUp,action:interact,gaps:sowGaps,row:()=>interact(true),other:nextTarget,sleep,door:()=>go(current?.kind==='garden'?'garden':undefined)})[id]?.()
   })
   picker.onchange=()=>{picker.blur();update()}
   plot.onchange=sections
-  return {start,stop,update,interact,openMap,get preview(){return preview},get map(){return !atlas.hidden||!!preview},
+  return {start,stop,update,interact,openMap,get preview(){return preview},get showingPhoto(){return !!photoKey},get map(){return !atlas.hidden||!!preview},
     key(code){
       if(preview){
-        if(code==='Escape')back()
+        if(code==='Escape')return back()
+        if(!ref.hidden)return
         if(code==='ArrowLeft'||code==='ArrowRight')preview.rotate(code==='ArrowLeft'?-.3:.3,0)
         if(code==='ArrowUp'||code==='ArrowDown')preview.rotate(0,code==='ArrowUp'?-.3:.3)
         return

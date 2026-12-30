@@ -222,7 +222,7 @@ export function marginCurl(t,u,phase){
 
 class Plant{
   p=[];c=[];i=[];uv=[];surface=[];specimens={}
-  constructor(seed,detail=false,garden=false){this.seed=seed;this.r=randomSource(seed);this.detail=detail;this.garden=garden}
+  constructor(seed,detail=false,garden=false,kind="lettuce"){this.kind=kind;this.seed=seed;this.r=randomSource(seed);this.detail=detail;this.garden=garden}
   grid(rows,cols,mode,point,closedPoles=false){
     // Resample the same curved surface around a selected plant. A one-row
     // stem uses exact end points, and a closed fruit owns its pole indices.
@@ -244,7 +244,7 @@ class Plant{
       color.setHex(c)
       this.c.push(color.r*f,color.g*f,color.b*f)
       this.uv.push(2*q-1,t,mode)
-      surfaceUV(this.surface,mode,specimen,t,q)
+      surfaceUV(this.surface,mode,specimen,t,q,this.kind)
       if(j&&k){
         const d=offset+j*(cols+1)+k,a=d-cols-2
         if(!closedPoles||j>1)this.i.push(a,a+1,d-1)
@@ -417,7 +417,7 @@ function rosette(p,kind){
 function onVine(p,ripe,loc,radius,height,draw){
   if(!ripe)return draw(p,loc)
   if(!p.ripe){
-    const piece=new Plant(p.seed+91,false,true)
+    const piece=new Plant(p.seed+91,false,true,p.kind)
     draw(piece,[0,0,0])
     p.ripe={geometry:piece.geometry(),radius,height,offsets:[]}
   }
@@ -573,7 +573,7 @@ function nursery(){
   const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
   depth.onBeforeCompile=s=>bindBreeze(s,true)
   return Object.entries(growers).map(([name,grow],i)=>{
-    const plant=new Plant(434+37*i,false,true)
+    const plant=new Plant(434+37*i,false,true,name)
     grow(plant)
     // Soil belongs to the bed. Any geometry attached here follows the
     // plant when the gardener lifts it out of the ground.

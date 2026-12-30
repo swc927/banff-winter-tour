@@ -200,6 +200,7 @@ function guided(t,nose){
 }
 
 function draw(dt){
+  if(working&&outdoors.showingPhoto)return
   if(working&&outdoors.preview)return outdoors.preview.render(renderer)
   const {scene,sun,shape,trees,vault,ambient,direct,uniforms,weather,consist,ice,cab,actors,houses}=world
   const t=clock, nose=-198+(t%51)*10.5
@@ -781,6 +782,7 @@ if(capture){
   renderer.info.autoReset=false
   document.body.classList.add('clean')
   window.frameAt=async(name,t,evening=0,snow=false,yard=false,wind=1,cameraTime=t,stop=0,portrait=0,foot='',first=false)=>{
+    await warmPhotos(renderer)
     if(home&&(foot!=='home'||(name==='rail')!==rail))releaseHome()
     if((name==='rail')!==rail)await change(!rail)
     specimen=null
@@ -824,7 +826,6 @@ change(initial).then(()=>{
   function preload(){
     entry(later).then(other=>{
       if(capture)return
-      warmPhotos(renderer,defer)
       const queue=[...worlds[+initial].holdings,...other.holdings]
       function warm(){
         if(queue.some(field=>field.idle())||worlds[+initial].lamps.idle()||other.lamps.idle())defer(warm)
@@ -842,5 +843,6 @@ change(initial).then(()=>{
   requestAnimationFrame(()=>{
     if('requestIdleCallback' in window)requestIdleCallback(preload,{timeout:600})
     else setTimeout(preload,350)
+    if(!capture)warmPhotos(renderer,defer).then(()=>{dirty=true}).catch(e=>console.warn('Crop photos',e.message))
   })
 })
