@@ -35,6 +35,7 @@ const result = await build({
 })
 const poster = name => fs.readFileSync('art/'+name+'-poster.webp').toString('base64')
 const template = fs.readFileSync('src/page.html','utf8')
+  .replace('/*farm styles*/',()=>fs.readFileSync('src/farm-desk.css','utf8'))
   .replace('LAKE_PREVIEW',()=>poster('lake')).replace('RAIL_PREVIEW',()=>poster('rail'))
 const code = result.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')
 const license = fs.readFileSync('node_modules/three/LICENSE','utf8')
@@ -52,4 +53,5 @@ const player=template.replace('<!--runtime-->',()=>runtime)
 fs.writeFileSync('dist/Banff.html',player)
 // Both self-contained launch choices share the same player and packaged assets.
 fs.writeFileSync('dist/Banff-Fields.html',player.replace('<html lang="en">','<html lang="en" data-open="fields">'))
+fs.writeFileSync('dist/Banff-Homestead.html',player.replace('<html lang="en">','<html lang="en" data-open="home">'))
 console.log('Offline build', (fs.statSync('dist/Banff.html').size/1048576).toFixed(2),'MiB')

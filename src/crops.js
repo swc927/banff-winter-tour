@@ -6,17 +6,32 @@ import {randomSource} from './elevation.js'
 const {sin,cos,PI}=Math,tau=2*PI
 const sides=[-1,1]
 const leafGreen=0x397329,stalk=0x60813a,twig=0x626720
-const fruit=-1,stem=0,broad=1,frost=2
+const fruit=-1,stem=0,broad=1,frost=2,pinna=5,fixed=-7,taproot=-8
 const color=new T.Color()
 
-// A small periodic grain map gives wax, veins and fruit skin relief at close
-// range. Sampling in the leaf's own UV frame keeps the grain attached in wind.
+// The red channel is cuticle grain. Green and blue hold the wall and
+// rounded centre of each cell in a seamless, jittered vein network.
+// Build once on the first visit instead of fetching another image.
 let cuticle
 function leafGrain(){
   if(cuticle)return cuticle
-  const rand=randomSource(33701),data=new Uint8Array(128*128)
-  for(let i=0;i<data.length;i++)data[i]=rand()*256
-  cuticle=new T.DataTexture(data,128,128,T.RedFormat)
+  const rand=randomSource(33701),data=new Uint8Array(128*128*4)
+  const dots=Float32Array.from({length:512},()=>.08+.84*rand())
+  for(let j=0;j<128;j++)for(let i=0;i<128;i++){
+    const x=i/8,y=j/8
+    let a=4,b=4
+    for(let u=(i>>3)-1;u<=(i>>3)+1;u++)for(let v=(j>>3)-1;v<=(j>>3)+1;v++){
+      const k=2*((u&15)+16*(v&15))
+      const dx=u+dots[k]-x,dy=v+dots[k+1]-y,r=dx*dx+dy*dy
+      if(r<a){b=a;a=r}else if(r<b)b=r
+    }
+    const k=(128*j+i)*4,edge=Math.sqrt(b)-Math.sqrt(a)
+    data[k]=rand()*256
+    data[k+1]=255*Math.max(0,1-5*edge)
+    data[k+2]=255*Math.min(1,edge*1.64)
+    data[k+3]=255
+  }
+  cuticle=new T.DataTexture(data,128,128,T.RGBAFormat)
   cuticle.wrapS=cuticle.wrapT=T.RepeatWrapping
   cuticle.generateMipmaps=true
   cuticle.magFilter=T.LinearFilter
@@ -24,11 +39,66 @@ function leafGrain(){
   cuticle.needsUpdate=true
   return cuticle
 }
-function gardenFinish(){
+
+const clock={value:0},wind={value:0}
+export function setBreeze(time,strength){
+  clock.value=time
+  wind.value=strength
+}
+
+// Use one wind field for the colour and shadow passes. Tall plants bend
+// from the root with the same phase as the distant rows. Leaf edges have
+// a lighter, faster response which dies off at the petiole and midrib.
+export function bindBreeze(shader,sheltered=false){
+  shader.uniforms.cropTime=clock
+  shader.uniforms.cropWind=wind
+  shader.uniforms.underGlass={value:sheltered?1:0}
+  shader.vertexShader='attribute vec3 vein; uniform float cropTime,cropWind,underGlass;\n'+
+    shader.vertexShader.replace('void main() {',`
+    void main() {
+      mat4 frame=modelMatrix;
+      float shelter=1.;
+      #ifdef USE_INSTANCING
+        frame*=instanceMatrix;
+        // Raised beds inside the greenhouse get only a light draught.
+        shelter-=.89*underGlass*step(.6,instanceMatrix[3].y);
+      #endif
+      float h=max(position.y,0.)*length(frame[1].xyz);
+      float phase=dot(frame[3].xz,vec2(.36,.23));
+      float wave=sin(cropTime*2.3+phase)+.32*sin(cropTime*3.6-phase*1.34);
+      float air=cropWind*shelter*smoothstep(.015,.095,h);
+      // Heavy squash, their stems and tomato stakes stay on their supports.
+      if(abs(vein.z+2.)<.25||vein.z< -6.5)air=0.;
+      vec2 localWind=vec2(frame[0].x,frame[2].x)/
+        max(vec2(.01),vec2(dot(frame[0].xyz,frame[0].xyz),dot(frame[2].xyz,frame[2].xyz)));
+      float lean=.049*wave*air*smoothstep(0.,.94,h);
+      float flex=0.;
+      if(vein.z>.5||abs(vein.z+4.)<.25){
+        float fast=cropTime*5.64+phase+dot(position,vec3(8.,6.,-9.));
+        float pulse=sin(fast)+.36*sin(1.67*fast+4.*position.z);
+        float margin=vein.x*vein.x*sin(3.14159*vein.y);
+        float freedom=smoothstep(0.,.96,vein.y);
+        if(vein.z>3.5&&vein.z<4.5)margin=0.;
+        if(vein.z>5.5)freedom*=smoothstep(.04,.52,abs(vein.x))*sin(3.14159*vein.y);
+        else if(vein.z>4.5||vein.z<0.)freedom*=.36;
+        flex=(.0065+.005*abs(wave))*air*freedom*(.55+.97*margin)*pulse;
+      }
+      vec2 shake=localWind*(lean*h+.47*flex);
+    `).replace('#include <beginnormal_vertex>',`
+      #include <beginnormal_vertex>
+      objectNormal.y-=1.24*lean*dot(objectNormal.xz,localWind);
+      objectNormal.xz-=objectNormal.y*flex*vec2(6.,-8.);
+    `).replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      transformed+=vec3(shake.x,flex,shake.y);
+    `)
+}
+function gardenFinish(sheltered=false){
   const m=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.71})
   m.onBeforeCompile=s=>{
+    bindBreeze(s,sheltered)
     s.uniforms.cuticle={value:leafGrain()}
-    s.vertexShader='attribute vec3 vein; varying vec3 blade;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    s.vertexShader='varying vec3 blade;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       blade=vein;
     `)
@@ -37,55 +107,99 @@ function gardenFinish(){
       float u=abs(blade.x),t=blade.y;
       vec2 st=vec2(blade.x,t*1.83);
       float wax=texture2D(cuticle,st*1.17).r-.5;
-      float pore=texture2D(cuticle,st*.27).r-.5;
+      vec3 grain=texture2D(cuticle,st*.27).rgb;
+      float pore=grain.r-.5;
       float blot=texture2D(cuticle,st*.061).r-.5;
-      float relief=.009*wax+.018*pore;
+      float relief=.018*wax+.034*pore;
+      float spar=0.;
+      float skin=0.;
       if(blade.z>.5){
-        // The two halves of each leaf have offset, tapering lateral veins.
-        float px=max(.002,fwidth(u));
-        float v=t*6.4-u*(1.47-.65*u)-.25*blade.x+.065*blot+.045*sin(17.*t+3.*blade.x);
-        float aa=max(.006,fwidth(v));
+        float px=max(.0015,fwidth(u));
+        float v=t*(6.3+.14*sin(9.*blade.x+4.*t))-u*(1.66-.76*u)-.25*blade.x+
+          .095*blot+.05*sin(17.*t+3.*blade.x);
+        float aa=max(.005,fwidth(v));
         float fade=1.-smoothstep(.13,.64,aa);
-        float width=.036*(1.-.87*t);
-        float centre=1.-smoothstep(width*.36,width+px,u);
-        float side=1.-smoothstep(.004,.037+aa*.59,abs(fract(v)-.5));
-        float network=abs(fract(4.5*u-1.64*abs(fract(v)-.5)+.38*pore+.19*blot)-.5);
-        float vein=.53*centre*(1.-.7*t)+(.37*side*(1.-u)+.07*(1.-smoothstep(.015,.088,network)))*fade;
+        float width=.041*(1.-.84*t);
+        float centre=1.-smoothstep(width*.29,width+px,u);
+        float branch=abs(fract(v)-.5);
+        float side=1.-smoothstep(.003,.041+aa*.46,branch);
+        // Parallel fibres in a leek. On squash, divide the fan into lobes
+        // and put a radial midrib through each lobe.
+        if(abs(blade.z-3.)<.25){
+          float fibre=fract(10.4*u+.079*blot+.13*t);
+          side=.43*(1.-smoothstep(.016,.124,abs(fibre-.5)));
+          centre*=.49;
+        }else if(abs(blade.z-4.)<.25){
+          float rib=abs(fract(blade.x*2.+.5)-.5);
+          centre=1.-smoothstep(.007,.06+px,rib);
+          side=1.-smoothstep(.005,.054,abs(fract(t*7.-1.41*rib+.06*pore)-.5));
+        }
+        vec2 cells=vec2(.67*u+.16*t,.174*v+.045*u)+.012*vec2(pore,blot);
+        vec3 lace=texture2D(cuticle,cells).rgb;
+        float network=lace.g*.102+grain.g*.044;
+        spar=.68*centre*(1.-.76*t)+(.48*side*(1.-u*.88)+network)*fade;
         float edge=smoothstep(.77,1.,u+.092*pore+.063*blot);
-        float fold=cos(6.283*v)*fade;
+        float fold=(cos(6.283*v)+.45*cos(12.566*v+2.*u))*fade;
         vec3 pigment=diffuseColor.rgb;
-        vec3 sap=pigment.r>pigment.g*1.23?vec3(.76,.44,.53):vec3(.51,.64,.24);
-        diffuseColor.rgb=mix(pigment,sap,saturate(vein*.71));
-        diffuseColor.rgb*=vec3(1.+.23*blot,.97+.13*blot,.94-.18*blot)*
-          (1.+.088*fold+.14*pore+.072*wax+.12*edge);
-        float dry=smoothstep(.16,.44,blot+.56*pore+.08*wax)*edge;
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.31,.165,.039),dry*.49);
-        relief+=.097*vein+.023*fold+.036*blot;
-        if(blade.z>1.5){
+        vec3 sap=pigment.r>pigment.g*1.23?vec3(.74,.37,.49):vec3(.52,.67,.27);
+        // The coloured stalk of a beet or chard continues into its leaf.
+        if(blade.z>5.5){
+          vec3 rib=blade.z<6.5?vec3(.46,.037,.088):
+            blade.z<7.5?vec3(.96,.44,.022):blade.z<8.5?vec3(.98,.74,.17):
+            blade.z<9.5?vec3(.86,.14,.014):vec3(.85,.07,.042);
+          sap=mix(sap,rib,.73);
+          pigment=mix(pigment,rib,centre*(1.-.47*t));
+        }
+        diffuseColor.rgb=mix(pigment,sap,saturate(spar*.62));
+        diffuseColor.rgb*=vec3(1.+.32*blot,.97+.15*blot,.94-.21*blot)*
+          (.92+.074*fold+.16*pore+.10*wax+.15*edge+.18*lace.b);
+        float dry=smoothstep(.21,.5,blot+.5*pore+.145*wax)*edge;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.175,.043),dry*.58);
+        relief+=.119*spar+.031*fold+.057*blot+.062*lace.b;
+        skin=.42+.12*pore+.078*blot+.08*spar+.09*dry;
+        if(abs(blade.z-2.)<.25){
           float rime=smoothstep(.82,1.02,u+.16*blot+.15*pore+.12*wax+.08*sin(v*3.));
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.63,.75,.84),rime*(.42+.32*wax));
+          skin+=.12*rime;
         }
-      }else if(blade.z<-.5){
-        diffuseColor.rgb*=1.+.075*blot+.052*wax+.051*pore;
+      }else if(blade.z< -7.5){
+        float scar=smoothstep(.37,.68,pore+.34*blot+.15*wax);
+        diffuseColor.rgb*=1.+.23*blot+.11*pore-.46*scar;
+        relief+=.061*scar;
+      }else if(blade.z<-.5&&blade.z> -2.5){
+        diffuseColor.rgb*=vec3(1.+.08*blot,1.+.24*blot,1.-.09*blot)*
+          (1.+.085*wax+.13*pore+.042*sin(51.*blade.x+t*3.));
+        skin=(blade.z< -1.5?.376:.292)+.05*sin(t*6.28)+.096*blot+.056*wax;
+        relief+=.025*blot;
       }
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      if(blade.z<-.5)roughnessFactor=.39+.055*sin(blade.y*6.28)+.115*blot+.076*wax;
-      if(blade.z>.5)roughnessFactor=.61+.15*pore+.095*blot;
+      if(skin>0.)roughnessFactor=clamp(skin,.23,.69);
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       vec3 tx=normalize(dFdx(-vViewPosition)+vec3(.0000001));
       vec3 ty=normalize(dFdy(-vViewPosition)+vec3(.0000001));
-      normal=normalize(normal-2.5*(tx*dFdx(relief)+ty*dFdy(relief)));
+      normal=normalize(normal-2.2*(tx*dFdx(relief)+ty*dFdy(relief)));
     `).replace('#include <opaque_fragment>',`
+      vec3 eyeDir=normalize(vViewPosition);
+      #if NUM_HEMI_LIGHTS > 0
+        if(skin>0.){
+          // Approximate the broad sky reflection from the existing light.
+          // Keep grazing reflections stronger than the face-on response.
+          vec3 reflected=reflect(-eyeDir,normal);
+          float sky=smoothstep(-.11,.86,dot(reflected,hemisphereLights[0].direction));
+          float rim=pow(1.-saturate(dot(eyeDir,normal)),4.);
+          outgoingLight+=hemisphereLights[0].skyColor*sky*(.013+.104*rim)*
+            (1.-skin)*(.48+.52*smoothstep(.035,.33,diffuseColor.g+diffuseColor.r));
+        }
+      #endif
       #if NUM_DIR_LIGHTS > 0
         if(blade.z>.5||abs(blade.z+4.)<.25){
-          // Light filters through the thin lamina, especially at its rim.
           vec3 key=directionalLights[0].direction;
           float back=max(0.,dot(-normal,key));
-          float scatter=pow(max(0.,dot(normalize(vViewPosition),-key)),4.);
+          float scatter=pow(max(0.,dot(eyeDir,-key)),4.);
           outgoingLight+=diffuseColor.rgb*directionalLights[0].color*
-            vec3(.22,.26,.13)*(.12+back*(.42+.58*scatter))*(.64+.54*abs(blade.x));
+            vec3(.25,.31,.135)*back*(.52+.68*scatter)*(.63+.64*u)*(1.-.76*spar);
         }
       #endif
       #include <opaque_fragment>
@@ -94,15 +208,29 @@ function gardenFinish(){
   return m
 }
 
+// Ragged sections along the free margin only. The seed belongs to the
+// leaf so each nick is present at the same place on both detail meshes.
+export function marginCurl(t,u,phase){
+  const edge=u**4
+  const chip=Math.max(0,1-25*Math.abs(t-.55-.26*sin(phase+2*u)))
+  const pleat=.59*sin(t*52+phase*4+4*u)+.41*sin(t*83+7*u-phase)
+  return edge*t*(pleat-1.28*chip)
+}
+
 class Plant{
   p=[];c=[];i=[];uv=[]
-  constructor(seed,detail=false){this.r=randomSource(seed);this.detail=detail}
+  constructor(seed,detail=false,garden=false){this.r=randomSource(seed);this.detail=detail;this.garden=garden}
   grid(rows,cols,mode,point,closedPoles=false){
     // Resample the same curved surface around a selected plant. A one-row
     // stem uses exact end points, and a closed fruit owns its pole indices.
     if(this.detail&&!closedPoles&&rows>1&&cols>=2){
-      const scale=mode===stem?2:4
-      rows*=scale;cols*=scale
+      const scale=mode===stem||mode===pinna?2:4
+      rows*=scale
+      if(mode!==pinna)cols*=scale
+    }else if(this.garden&&mode>0&&mode!==pinna){
+      // The garden also appears in the valley and reflection passes.
+      // Reserve most extra samples for the curved outline and free tip.
+      rows+=rows>=8?4:1
     }
     const offset=this.p.length/3
     for(let j=0;j<=rows;j++)for(let k=0;k<=cols;k++){
@@ -119,11 +247,11 @@ class Plant{
       }
     }
   }
-  stick(a,b,r,c=stalk,s=r,cols=5){
+  stick(a,b,r,c=stalk,s=r,cols=5,mode=stem){
     const h=new T.Vector3(...b).sub(new T.Vector3(...a)).normalize()
     const u=h.clone().cross(Math.abs(h.y)<.93?new T.Vector3(0,1,0):new T.Vector3(1,0,0)).normalize()
     const v=h.clone().cross(u)
-    this.grid(1,cols,stem,(t,q)=>{
+    this.grid(1,cols,mode,(t,q)=>{
       const p=t?b:a,d=t?s:r,i=d*cos(q*tau),j=d*sin(q*tau)
       return [p[0]+i*u.x+j*v.x,p[1]+i*u.y+j*v.y,p[2]+i*u.z+j*v.z,c]
     })
@@ -137,8 +265,9 @@ class Plant{
       const u=2*q-1,edge=u*u
       const ripple=sin((rows-.63)*PI*t+phase+2*u)*.72+.28*sin(11*t+phase*2-3*u)
       const width=w*(.006+sin(PI*t**(convex?.798:1.1))**(convex?.62:.83))
-      const side=u*width*(1+frill*ripple)+.16*w*t*sin(4*t+phase)
-      const fold=cup*width*edge
+      const fringe=marginCurl(t,u,phase)
+      const side=u*width*(1+frill*(ripple+.42*fringe))+.16*w*t*sin(4*t+phase)
+      const fold=width*(cup*edge+.13*frill*fringe+.032*sin(36*t-8*Math.abs(u)+phase)*edge)
       const dist=reach*t-.23*fold+width*.09*frill*cos(8*t+u)
       const high=h*t*tip+arch*sin(PI*t)+fold+width*(.069*Math.abs(u)+edge*frill*ripple+.26*u*cos(phase+3*t))
       return [x+dist*b-side*d,y+high,z+dist*d+side*b,c,gain*(.46+.58*t+.07*edge+.079*ripple)]
@@ -148,6 +277,7 @@ class Plant{
   // the base, while tomatoes have shallower ribs near their shoulders.
   bulb([x,y,z],r,h,c,lobes=5,amount=.05,rows=7,n=12){
     if(this.detail){rows*=3;n*=3}
+    else if(this.garden){rows+=2;n+=4}
     const p=tau*this.r(),bell=amount>.12,lean=(bell?.19:.066)*h
     const offset=this.p.length/3
     this.grid(rows,n,fruit,(t,q)=>{
@@ -197,14 +327,18 @@ function fan(p,a,y,reach,rise,width,arch,c,kind){
     const dx=reach+belly*slope,dy=rise+arch*slope
     const inv=1/Math.hypot(dx,dy)
     const margin=sin((kale?26:18)*t+phase+u*2.8)+.41*sin(13*t-7*u+phase)
-    const flute=sin(9*u+phase+5*t)
+    const flute=sin(9*u+phase+5*t),curl=marginCurl(t,u,phase)
+    // The blade puckers between ribs while the waxy rim rolls outward.
+    const ridge=sin(37*t-7*Math.abs(u)+phase*.42)*sin(14*u+phase+11*t)
+    const puckering=(kale?.081:soft?.037:.059)*ridge*(.2+.8*edge)
+    const scallop=sin(17*u-3*t+phase)*t**7
     const w=width*spread*(.008+sin(PI*.844*t**(kale?1.44:1.24))**(kale?.84:.64))
-    const side=w*u*(1+frill*margin*edge-.08*roll)+.19*width*t*sin(phase+2*t)
-    const lift=w*(.39*edge+.24*u*cos(phase+4*t)+frill*(roll*margin+.63*flute*t*t)+.085*Math.abs(u))
-    const x=reach*v+belly*wave-dy*inv*lift+.011*edge*t*margin
+    const side=w*u*(1+frill*(margin*edge+.52*curl)-.08*roll)+.19*width*t*sin(phase+2*t)
+    const lift=w*(.39*edge+.24*u*cos(phase+4*t)+frill*(roll*margin+.63*flute*t*t)+.085*Math.abs(u)+puckering+frill*(.87*curl+.43*scallop))
+    const x=reach*v+belly*wave-dy*inv*lift+.011*edge*t*margin+.008*scallop
     const top=y+rise*v+arch*wave+dx*inv*lift
     return [x*b-side*d,top,x*d+side*b,c,
-      gain*(.31+.7*t+.102*edge+.055*flute+.057*margin*edge)]
+      gain*(.31+.7*t+.102*edge+.055*flute+.057*margin*edge+.061*ridge+.067*curl)]
   })
 }
 
@@ -220,21 +354,25 @@ function cabbage(p,red,palette){
   for(let i=0;i<9;i++){
     const k=i/8,a=yaw+2.4*i+.23*p.r(),phase=tau*p.r()
     const radius=(red?.132:.144)-.047*k,height=(red?.109:.1)-.022*k
-    const end=1.62+2.12*k+.19*p.r(),gain=.87+.21*p.r()
+    const end=1.8+1.76*k+.17*p.r(),gain=.87+.21*p.r()
     const c=palette[i<2?1:i<6?2:3]
     p.grid(8,8,broad,(v,q)=>{
       const u=2*q-1,edge=u*u
       const rim=Math.max(edge,v**5)
       const wave=sin(22*v+phase+3*u)+.57*sin(13*u-6*v+phase)
-      const arc=.09+end*v-(.43+.39*k)*edge*v*v+.092*u*v
-      const across=u*(.011+.98*sin(PI*.91*v**.89)**.59)*(1+.052*wave)
+      const curl=marginCurl(v,u,phase)
+      const arcs=sin(37*v+phase-9*Math.abs(u))
+      const crinkle=(red?.009:.026)*arcs*sin(17*u+7*v+phase)
+      const arc=.09+end*v-(.43+.39*k)*edge*v*v+.092*u*v+.057*rim*sin(16*u+phase+3*v)
+      const across=u*(.011+.98*sin(PI*.91*v**.89)**.59)*(1+.052*wave+.073*curl)
       const angle=a+.54*v+.14*sin(PI*v+phase)
-      const fold=(red?.024:.043)*wave+.132*rim+.16*(1-k)*v**7
+      // Keep the rolled lip shallower than the next layer of wrappers.
+      const fold=(red?.013:.028)*wave+.043*rim+.055*(1-k)*v**7+crinkle+.042*curl
       const x=radius*sin(arc)*cos(across)*(1+fold)
       const z=radius*sin(across)*(1+fold)
-      const y=.133-height*cos(arc)*cos(across)*(1+fold)+.009*rim*wave
+      const y=.133-height*cos(arc)*cos(across)*(1+fold)+.003*rim*wave
       return [x*cos(angle)-z*sin(angle),y,x*sin(angle)+z*cos(angle),c,
-        gain*(.38+.53*v+.18*rim+.06*wave)]
+        gain*(.38+.53*v+.18*rim+.06*wave+.053*arcs+.061*curl)]
     })
   }
 }
@@ -264,7 +402,7 @@ function rosette(p,kind){
 function tomato(p,late){
   const vine=y=>[.039*sin(y*9),y,.025*sin(11*y)]
   const top=late?1.29:1.37
-  p.stick([.042,-.016,0],[.042,1.48,0],.014,0x966c38,.011,8)
+  p.stick([.042,-.016,0],[.042,1.48,0],.014,0x966c38,.011,8,fixed)
   let node=vine(0)
   for(let i=1;i<=16;i++){
     const next=vine(top*i/16)
@@ -333,7 +471,7 @@ function pepper(p,gold){
 function carrot(p){
   // A low, matte orange shoulder, pinched where the shoots emerge.
   const widths=[.024,.037,.036,.025,.004],levels=[-.063,-.005,.012,.022,.018]
-  p.grid(4,10,stem,(t,q)=>{
+  p.grid(4,10,taproot,(t,q)=>{
     const i=Math.min(3,Math.floor(4*t)),f=t*4-i
     const a=tau*q,r=(widths[i]*(1-f)+widths[i+1]*f)*(1+.04*sin(4*a))
     return [r*cos(a),levels[i]*(1-f)+levels[i+1]*f,r*sin(a),
@@ -351,16 +489,23 @@ function carrot(p){
       const start=elbow.map((e,j)=>e+v*(tip[j]-e))
       const angle=a+sign*(1.18-.13*k),b=cos(angle),d=sin(angle)
       const len=(.084-.011*k)*(.94+.12*p.r())
-      // Alternate broad and narrow stations to cut deep notches in
-      // opposite sides of a pinna, keeping each frond to a single strip.
-      p.grid(5,1,stem,(u,q)=>{
-        const z=(2*q-1)*len*[.022,.183,.065,.208,.083,.003][Math.round(u*5)]
-        const dist=len*u+z*.37
-        return [start[0]+b*dist-d*z,start[1]+len*(.29*u+.22*sin(PI*u))+.39*z*sign,
-          start[2]+d*dist+b*z,tone,.7+.49*u+.12*q]
+      // Lace-like carrot pinnae split toward both margins. The same
+      // centreline carries the sparser walking mesh and the close view.
+      const phase=i*1.64+k*.73,close=p.detail||p.garden
+      p.grid(p.detail?22:p.garden?14:6,p.detail?2:1,pinna,(u,q)=>{
+        const v=2*q-1
+        const split=.5+.5*cos((close?9:5)*PI*u+v*.62+phase)
+        const ribs=.014+.154*split**1.16
+        const width=len*(.004+sin(PI*u)**.69*ribs)
+        const off=v*width+.059*len*sin(PI*u)*sin(phase+3*u)
+        const dist=len*u+.58*Math.abs(v)*width
+        const roll=.19*sin(phase+u*PI)
+        const lift=len*(.29*u+.22*sin(PI*u)+.025*sin(9*u+phase)*u)+off*(.39*sign+roll)+.28*width*Math.abs(v)
+        return [start[0]+b*dist-d*off,start[1]+lift,
+          start[2]+d*dist+b*off,tone,.61+.53*u+.17*q+.18*split]
       })
     }
-    p.leaf(tip,a,.035,.027,.013,0x78a43a,.005,.093,.35,3,1,stem)
+    p.leaf(tip,a,.035,.027,.013,0x78a43a,.005,.093,.35,6,2,pinna)
   }
 }
 
@@ -388,16 +533,18 @@ const growers={
 }
 let stock
 function nursery(){
-  const material=gardenFinish()
+  const material=gardenFinish(true)
+  const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
+  depth.onBeforeCompile=s=>bindBreeze(s,true)
   return Object.entries(growers).map(([name,grow],i)=>{
-    const plant=new Plant(434+37*i)
+    const plant=new Plant(434+37*i,false,true)
     grow(plant)
     const radius=name==='carrot'?.082:name==='basil'?.104:.143
     plant.grid(3,12,stem,(t,q)=>{
       const r=radius*t*(.91+.09*sin(q*tau*5)+.091*cos(q*tau*7))
       return [r*cos(q*tau),.003+.018*(1-t)+.007*sin(q*tau*3)*t,r*sin(q*tau),0x2f1f15,.28+.42*t+.28*plant.r()]
     })
-    return {name,geometry:plant.geometry(),material}
+    return {name,geometry:plant.geometry(),material,depth}
   })
 }
 
@@ -429,9 +576,10 @@ export function plantCrops(group,rail){
     put('carrot',1.93+.274*(j-2),.01+.323*i+.043*(j%2),1+.08*r())
   for(let j=0;j<4;j++)for(let i=0;i<5;i++)
     put('basil',1.93+.364*(j-1.5),1.763+.382*i+.015*j,1+.142*r())
-  for(const {name,geometry,material} of stock){
+  for(const {name,geometry,material,depth} of stock){
     const rows=sets[name]
     const plants=new T.InstancedMesh(geometry,material,rows.length)
+    plants.customDepthMaterial=depth
     plants.name='Garden · '+name
     rows.forEach((m,i)=>plants.setMatrixAt(i,m))
     plants.castShadow=plants.receiveShadow=true

@@ -2,46 +2,17 @@
 // Geometry in metres, local Y up. Sunflower heads face mostly +Z.
 import * as T from 'three'
 import {crops} from './acreage.js'
-import {Plant,gardenFinish,growers} from './crops.js'
+import {Plant,gardenFinish,growers,bindBreeze,marginCurl} from './crops.js'
+export {setBreeze} from './crops.js'
 const {sin,cos,sqrt,PI}=Math,turn=2*PI,golden=2.399963
 const radial=(a,d,y)=>[d*cos(a),y,d*sin(a)]
 const root=[0,-.025,0]
-const stem=0,blade=1,fruitSkin=-2,disc=-3,petal=-4,ear=-5,spike=-6
+const stem=0,blade=1,ribbon=3,palmate=4,fixed=-7,fruitSkin=-2,disc=-3,petal=-4,ear=-5,spike=-6
 
-const clock={value:0},wind={value:0}
-export function setBreeze(time,strength){
-  clock.value=time
-  wind.value=strength
-}
-// Convert world-space sway into each plant's frame. Using the root's
-// phase keeps leaves, stalks, flowers and shadows connected in gusts.
-function sway(shader){
-  shader.uniforms.cropTime=clock
-  shader.uniforms.cropWind=wind
-  shader.vertexShader='uniform float cropTime,cropWind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-    #include <begin_vertex>
-    mat4 frame=modelMatrix;
-    #ifdef USE_INSTANCING
-      frame*=instanceMatrix;
-    #endif
-    float h=max(position.y,0.)*length(frame[1].xyz);
-    float phase=dot(frame[3].xz,vec2(.36,.23));
-    float wave=sin(cropTime*2.3+phase)+.32*sin(cropTime*3.6-phase*1.34);
-    float bend=wave*.049*h*cropWind*smoothstep(0.,.94,h);
-    // Separate leaf tips flex on a shorter cycle. All vertices sharing a
-    // position move together, including the depth pass used by shadows.
-    float flutter=sin(cropTime*5.2+phase+position.y*8.+position.x*6.);
-    float tip=smoothstep(.06,.31,length(position.xz))*smoothstep(.04,.31,h);
-    transformed.y+=.013*flutter*tip*cropWind;
-    transformed.x+=bend*frame[0].x/max(.01,dot(frame[0].xyz,frame[0].xyz));
-    transformed.z+=bend*frame[2].x/max(.01,dot(frame[2].xyz,frame[2].xyz));
-  `)
-}
 function fieldFinish(){
   const m=gardenFinish(),base=m.onBeforeCompile
   m.onBeforeCompile=(shader,renderer)=>{
     base(shader,renderer)
-    sway(shader)
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       // Differentiate the seed spirals, fluted rays and staggered grain.
@@ -82,14 +53,15 @@ function leek(p){
     const a=k*PI+.87*sin(k*3.8)+.37*p.r(),b=cos(a),d=sin(a)
     const spread=.326-.258*power,h=.086+.595*power+.082*p.r(),lo=.039+k*.011
     const twist=sin(k*1.87)*1.65,hook=.014+.034*p.r()
-    p.grid(12,4,stem,(t,q)=>{
-      const u=2*q-1,w=.034*(1-.15*t-.81*t**7)
-      const rot=twist*t**1.5
-      const fold=Math.abs(u)*w*(.62-.41*t)
+    p.grid(12,4,ribbon,(t,q)=>{
+      const u=2*q-1,curl=marginCurl(t,u,k)
+      const w=.034*(1-.15*t-.81*t**7)*(1+.044*curl)
+      const rot=twist*t**1.5+.13*t*sin(11*t+k)
+      const fold=w*(Math.abs(u)*(.62-.41*t)+.12*curl+.058*sin(u*7.+k)*t)
       const x=.019*(1-power)+spread*t*t+fold*cos(rot)+.014*sin(t*3.71+k)*t
       const z=u*w*cos(rot)-fold*sin(rot)+.034*t*t*sin(5*k)
       const y=lo+h*t+.203*(1-power)*sin(PI*t)+w*u*sin(rot)+fold*.38-hook*t**8
-      return [x*b-z*d,y,x*d+z*b,t<.17?0x98ac60:k%3?0x327262:0x499067,.61+.29*t+.23*u*u+.06*cos(k+5*t)]
+      return [x*b-z*d,y,x*d+z*b,t<.17?0x98ac60:k%3?0x327262:0x499067,.61+.29*t+.23*u*u+.06*cos(k+5*t)+.049*sin(u*10+k)+.08*curl]
     })
   }
 }
@@ -115,11 +87,13 @@ function greens(p,chard){
       const r=(chard?.014:.008)*(.15+.85*(1-t*t))
       return [...axis(t,r*cos(turn*v),r*(.18+.78*sin(turn*v))),rib,.67+.39*t]
     })
-    p.grid(10,6,blade,(t,v)=>{
+    // Keep the petiole colour along the midrib as the margins flutter.
+    p.grid(10,6,chard?7+k%4:6,(t,v)=>{
       const u=v*2-1,w=width*(.007+sin(PI*t**1.12)**.72)
       const wave=sin(28.7*t+phase+u*2.57),edge=u*u
-      const side=u*w*(1+.115*wave*edge)
-      const fold=w*(edge*(.41+.21*wave)+.11*sin(k+t*6.1)*u+.068*sin(11*u+7*t)*u)
+      const curl=marginCurl(t,u,phase)
+      const side=u*w*(1+.134*wave*edge+.135*curl)
+      const fold=w*(edge*(.41+.21*wave)+.11*sin(k+t*6.1)*u+.068*sin(11*u+7*t)*u+.157*curl+.065*sin(34*t-8*Math.abs(u)+phase)*u)
       return [...axis(.25+.75*t,side,fold),tone[k%3],.59+.43*t+.13*edge+.12*wave*Math.abs(u)]
     })
   }
@@ -137,9 +111,9 @@ function squash(p){
       return [x+width*cos(angle),y,z+width*sin(angle),col,(.53+.52*t)*(.84+.16*lobe+.04*sin(5*a+phase))]
     })
     const neck=[x,h*1.59,z],bend=[x+.014,h*1.88,z-.018],tip=[x-.019,h*2.1,z-.044]
-    p.stick(neck,bend,.034,0x75712b,.018,7)
-    p.stick(bend,tip,.018,0x645530,.014,6)
-    p.stick(tip,[tip[0]-.005,tip[1]+.004,tip[2]],.014,0xb9a063,.001,6)
+    p.stick(neck,bend,.034,0x75712b,.018,7,fixed)
+    p.stick(bend,tip,.018,0x645530,.014,6,fixed)
+    p.stick(tip,[tip[0]-.005,tip[1]+.004,tip[2]],.014,0xb9a063,.001,6,fixed)
   }
   pumpkin(-.186,.153,.224,.188,10,0xf57412)
   pumpkin(.236,-.042,.159,.124,8,0xff9820)
@@ -161,11 +135,11 @@ function squash(p){
       p.stick(s<0?bend:tip,leaf,.009,0x6a8e31,.006,4)
       // A fan of five primary veins radiating from the petiole. Each lobe
       // lifts on its vein and sags between veins and towards its point.
-      p.grid(4,16,blade,(t,q)=>{
-        const u=q*2-1,angle=u*2.2,lobe=cos(4*PI*u)+.14*sin(29*PI*u+3*j)*t*t
+      p.grid(5,16,palmate,(t,q)=>{
+        const u=q*2-1,angle=u*2.2,lobe=cos(4*PI*u)+.28*sin(29*PI*u+3*j)*t*t
         const r=(.004+t)*(.25-.119*u*u)*(1+.134*lobe+.04*sin(7*u+j))
         const x=r*cos(angle),z=r*sin(angle)
-        const y=.055*sin(PI*t)-.086*t*t+.017*t*lobe+.022*t*sin(5*u+j)
+        const y=.055*sin(PI*t)-.086*t*t+.017*t*lobe+.022*t*sin(5*u+j)+.008*t*sin(23*u+18*t+j)
         return [leaf[0]+x*b-z*d,leaf[1]+y,leaf[2]+x*d+z*b,s>0?0x49852c:0x306b34,.61+.34*t+.092*lobe+.052*sin(8*q+j)]
       })
     }
@@ -187,11 +161,11 @@ function sunflower(p){
     const petiole=[base[0]+.081*b,base[1]+.071,base[2]+.081*d]
     p.stick(base,petiole,.009,0x678029,.005,4)
     p.grid(12,4,blade,(t,q)=>{
-      const u=q*2-1,edge=u*u,teeth=cos(12*PI*t)
+      const u=q*2-1,edge=u*u,teeth=cos(12*PI*t)+1.31*marginCurl(t,u,i)
       const width=.133*w*(.01+sin(PI*t**.69)**.72)*(1+.078*teeth*edge)
       const side=u*width+.025*t*t*sin(i*3.1+t)
       const x=.271*w*t-.061*edge*sin(PI*t)**.55*(1-t)
-      const y=.058*sin(PI*t)-fall*t*t+width*(.16*u*sin(i+3*t)-.23*edge+.066*teeth*edge)
+      const y=.058*sin(PI*t)-fall*t*t+width*(.16*u*sin(i+3*t)-.23*edge+.066*teeth*edge+.057*sin(t*33-6*Math.abs(u))*edge)
       return [petiole[0]+x*b-side*d,petiole[1]+y,petiole[2]+x*d+side*b,
         i%2?0x549129:0x397632,.55+.39*t+.11*edge+.055*cos(i+u*3+t*8)]
     })
@@ -211,7 +185,7 @@ function sunflower(p){
     const tone=[0xffb520,0xffc91a,0xffd320,0xffb306][i%4]
     const roll=.032*(p.r()-.5),droop=.009+.025*p.r()
     p.grid(5,2,petal,(t,q)=>{
-      const u=q*2-1,w=.024*(sin(PI*t**.92)**.62+.034)
+      const u=q*2-1,w=.024*(sin(PI*t**.92)**.62+.034)*(1+.14*marginCurl(t,u,i))
       return plane(a,.086+length*t,u*w+roll*t*t,.019+bend*t*t+.012*sin(PI*t)*(u*u+.82*u*sin(i)+.54),tone,.52+.63*t+.086*u*u,droop*t**3)
     })
   }
@@ -315,7 +289,7 @@ export function plantLibrary(variant=0){
   const plants={}
   const material=finish??=fieldFinish()
   const depth=shadow??=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
-  depth.onBeforeCompile=sway
+  depth.onBeforeCompile=s=>bindBreeze(s)
   const sizing={kale:1.12,savoy:1.36,red:1.34,lettuce:1.22,carrot:1.32}
   for(const [name,,,height] of crops){
     const seed=5925+37*Object.keys(plants).length+983*(variant%4)

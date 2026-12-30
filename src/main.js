@@ -1,3 +1,5 @@
+import {farmDesk} from './farm-desk.js'
+import {smallholding} from './smallholding.js'
 import {harvest} from './harvest.js'
 import {crops} from './acreage.js'
 import {visitor} from './visit.js'
@@ -48,6 +50,7 @@ let volumeOn=false,windLevel=1,farm=false,farmStart=0,drift=0,windGain=1
 const yawPitch=new T.Vector2(),joystick=new T.Vector2()
 let site=0,lens=0,lensStart=0,focusPass,guest,walking=''
 let country=false,selection=9,specimen=null,closeStart=0,walkZoom=1
+let home,desk,returnView
 const staging=[]
 for(const [i,crop] of crops.entries())$('#crop').add(new Option(crop[1],String(i)))
 $('#crop').value=String(selection)
@@ -61,6 +64,7 @@ function fit(){
   camera.aspect=innerWidth/innerHeight
   renderer.setPixelRatio(capture?1:Math.min(devicePixelRatio,1.7,Math.sqrt(3100000/(innerWidth*innerHeight))))
   renderer.setSize(innerWidth,innerHeight,false)
+  if(home&&!capture)desk.measure()
   camera.updateProjectionMatrix()
 }
 fit()
@@ -216,7 +220,10 @@ function draw(dt){
   }
   if(walking&&!capture&&!specimen)guest.advance(dt,keys,joystick,!paused)
   let fov
-  if(specimen){
+  if(home){
+    fov=home.pose(camera,desired,t,dt,strength,keys,joystick)
+    if(!capture)desk.proximity()
+  }else if(specimen){
     guest.root.visible=false
     fov=world.harvest.inspect(specimen,t-closeStart,camera,desired,yawPitch)
   }else fov=walking?guest.pose(camera,strength,zoom,dt):explore?48:guided(t,nose)
@@ -238,7 +245,15 @@ function draw(dt){
   }
   for(const field of world.holdings)if(field!==active)field.update(t,strength,light,camera.position,false)
   world.bounce.intensity=farm?(rail?.63:1.24)*(lens?1:.73)*(1-.52*light):0
-  camera.fov=walking&&!specimen?fov:clamp(fov*Math.max(1,Math.min(1.93,1.42/camera.aspect))*zoom,14,96)
+  if(home&&!capture){
+    // Fit the camera into the uncovered part of the scene. The rendered
+    // background continues behind the translucent controls at full resolution.
+    const {top,side,bottom}=desk.insets
+    const width=innerWidth-side,height=innerHeight-top-bottom
+    const scale=Math.max(innerHeight/height,1.18*innerHeight/width)
+    camera.fov=clamp(360/Math.PI*Math.atan(Math.tan(fov*Math.PI/360)*scale*zoom),16,115)
+    camera.setViewOffset(innerWidth,innerHeight,side/2,(bottom-top)/2,innerWidth,innerHeight)
+  }else camera.fov=home||walking&&!specimen?fov:clamp(fov*Math.max(1,Math.min(1.93,1.42/camera.aspect))*zoom,14,96)
   camera.updateProjectionMatrix()
   uniforms.pixel.value=surface.height
   direct.color.setRGB(1,.86-.36*light,.7-.43*light)
@@ -247,9 +262,9 @@ function draw(dt){
   direct.intensity=(rail?2.66:2.45)-light*.36
   const p=camera.position
   const yard=holding()?.origin??shape.yard
-  const focus=specimen||country&&!walking&&!explore?desired:walking?guest.root.position:(!explore&&(!rail||farm))?yard:p
-  direct.shadow.normalBias=specimen?.0025:.031
-  const shadowRange=specimen?3.8:walking?15:country&&!explore?204:farm&&!explore?(lens?12:site?26:42):rail?79:104
+  const focus=home||specimen||country&&!walking&&!explore?desired:walking?guest.root.position:(!explore&&(!rail||farm))?yard:p
+  direct.shadow.normalBias=home?.008:specimen?.0025:.031
+  const shadowRange=home?(desk.section==='bed'?6:15):specimen?3.8:walking?15:country&&!explore?204:farm&&!explore?(lens?12:site?26:42):rail?79:104
   const lightCam=direct.shadow.camera
   if(lightCam.right!==shadowRange){
     Object.assign(lightCam,{left:-shadowRange,right:shadowRange,bottom:-shadowRange,top:shadowRange})
@@ -259,16 +274,16 @@ function draw(dt){
   direct.position.copy(direct.target.position).addScaledVector(sun,235)
   vault.position.copy(p)
   trees.update(p)
-  world.harvest.update(camera,t,strength,country,specimen)
+  world.harvest.update(camera,t,strength,country||!!home,specimen)
   weather(t,nose,flurries,p,yard)
   world.lamps.render(renderer,world,p,light,farm&&!site,guest?.root)
-  if(!farm&&(!country||!walking)||explore){
+  if(!home&&(!farm&&(!country||!walking)||explore)){
     ice(camera,t,dirty&&!capture)
     if(cab&&(!explore||camera.position.y<45))cab(camera,t,dirty&&!capture)
   }
-  if((farm||country&&walking)&&!explore){
+  if((home||farm||country&&walking)&&!explore){
     focusPass??=portraitPass(renderer)
-    focusPass(scene,camera,lens||specimen?desired:null)
+    focusPass(scene,camera,lens||specimen||home&&desk.section==='person'?desired:null)
   }else renderer.render(scene,camera)
 }
 let last=0
@@ -278,7 +293,7 @@ function loop(now){
   last=now
   if(!world||busy||capture||document.hidden)return
   if(!paused)clock+=dt
-  if(paused&&!dirty&&!explore&&!walking&&Math.abs(light-dusk)<.001&&Math.abs(windGain-[0,1,1.44][windLevel])<.001)return
+  if(paused&&!dirty&&!home&&!explore&&!walking&&Math.abs(light-dusk)<.001&&Math.abs(windGain-[0,1,1.44][windLevel])<.001)return
   draw(dt);dirty=false
 }
 
@@ -288,7 +303,7 @@ function wake(){
   clearTimeout(hideTimer)
   hideTimer=setTimeout(()=>{
     const hovering=matchMedia('(hover:hover)').matches&&$('#ui button:hover')
-    if(!busy&&!paused&&!explore&&!walking&&!$('dialog').open&&!hovering&&!$('button:focus-visible'))document.body.classList.add('idle')
+    if(!home&&!busy&&!paused&&!explore&&!walking&&!$('dialog').open&&!hovering&&!$('button:focus-visible'))document.body.classList.add('idle')
   },6500)
 }
 function toggle(id,yes){$(id).setAttribute('aria-pressed',String(yes))}
@@ -496,6 +511,48 @@ function tip(label){
   $('#notice').hidden=false
   tipTimer=setTimeout(()=>$('#notice').hidden=true,2000)
 }
+// A valley owns its models. The day, family and wallet live in one desk.
+function releaseHome(){
+  if(!home)return
+  home.root.visible=false
+  home=null
+  camera.clearViewOffset()
+  keys.clear();joystick.set(0,0);steering=null;zoom=1
+}
+function exitHome(){
+  releaseHome()
+  desk.hide()
+  if(returnView==='fields')fields(true)
+  else if(returnView==='farm')tour(0)
+  else free(false)
+  $('#homestead').focus({preventScroll:true})
+}
+function openHome(){
+  if(busy||capture||home)return
+  returnView=country?'fields':farm?'farm':'tour'
+  country=farm=false;site=lens=0
+  free(false)
+  desk??=farmDesk({
+    exit:exitHome,
+    switchValley:async()=>{
+      releaseHome()
+      await change(!rail)
+      if(!busy)mountHome()
+    },
+    reset:()=>{
+      keys.clear();joystick.set(0,0);zoom=1
+      $('#stick i').style.transform=''
+    }
+  })
+  mountHome()
+}
+function mountHome(){
+  home=world.home??=smallholding(world,rail)
+  home.root.visible=true
+  desk.show(home,+rail)
+  dirty=true
+}
+$('#homestead').onclick=openHome
 $('#farm').onclick=visitFarm
 $('#wind').onclick=()=>{
   windLevel=(windLevel+1)%3
@@ -532,7 +589,23 @@ document.addEventListener('fullscreenchange',()=>toggle('#full',!!document.fulls
 $('dialog').addEventListener('close',wake)
 addEventListener('keydown',e=>{
   if($('dialog').open||e.ctrlKey||e.metaKey||e.altKey||busy)return
-  if(e.target.matches('select'))return
+  if(e.target.matches('select,input'))return
+  if(home){
+    if(!e.repeat){
+      if(e.code==='KeyG')desk.weather('wind')
+      if(e.code==='KeyM'||e.code==='Escape')desk.back()
+      if(e.code==='KeyV')desk.eye()
+      if(e.code==='KeyH')desk.hideControls()
+      if(e.code==='KeyE'&&desk.section==='walk')desk.interact()
+      if(e.code==='Space'&&!e.target.matches('button')){e.preventDefault();play();desk.weather()}
+    }
+    if(desk.section==='walk'&&/^(Key[WASD]|Arrow\w+|ShiftLeft|ShiftRight)$/.test(e.code)){
+      if(e.code.startsWith('Arrow'))e.preventDefault()
+      keys.add(e.code)
+    }
+    return
+  }
+  if(e.code==='KeyM'){if(!e.repeat)openHome();return}
   if((e.code==='Enter'||e.code==='Space')&&e.target.matches('button')&&e.target.matches(':focus-visible'))return
   if(e.repeat)return
   if(e.code==='Space'){e.preventDefault();play()}
@@ -576,7 +649,8 @@ surface.onpointermove=e=>{
   if(!steering)return
   const sx=(e.clientX-steering[0])*camera.fov*.000066,sy=(e.clientY-steering[1])*camera.fov*.000066
   steering=[e.clientX,e.clientY]
-  if(specimen){
+  if(home)home.steer(sx,sy)
+  else if(specimen){
     yawPitch.x=clamp(yawPitch.x-sx,-1.03,1.03)
     yawPitch.y=clamp(yawPitch.y+sy,-.62,.79)
   }else if(walking)guest.steer(sx,sy)
@@ -608,10 +682,22 @@ if(capture){
   renderer.info.autoReset=false
   document.body.classList.add('clean')
   window.frameAt=async(name,t,evening=0,snow=false,yard=false,wind=1,cameraTime=t,stop=0,portrait=0,foot='',first=false)=>{
+    if(home&&(foot!=='home'||(name==='rail')!==rail))releaseHome()
     if((name==='rail')!==rail)await change(!rail)
     specimen=null
     country=foot==='air'||foot==='rows'
-    if(foot==='rows'){
+    if(foot==='home'){
+      if(walking)free(false)
+      home=world.home??=smallholding(world,rail)
+      home.root.visible=true
+      const snapshot=JSON.stringify(first.state)
+      if(!desk||desk.section!==first.section||desk.stop!==stop||desk.current!==world||desk.snapshot!==snapshot){
+        desk={section:first.section,stop,current:world,snapshot}
+        home.sync(first.state)
+        home.focus(first.section,stop)
+      }
+      stop=0
+    }else if(foot==='rows'){
       if(walking!=='rows'||selection!==stop)pickCrop(stop)
       guest.shot('rows',first==='plant'?0:cameraTime,first)
       if(first==='plant'){
@@ -631,6 +717,7 @@ if(capture){
 }
 change(initial).then(()=>{
   requestAnimationFrame(loop)
+  if(!capture&&(params.get('view')??document.documentElement.dataset.open)==='home')openHome()
   // Start the second valley once the first full-resolution frame is on screen.
   const later=!initial
   function preload(){

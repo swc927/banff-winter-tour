@@ -1,1 +1,1 @@
-{"name":"banff-winter","version":"1.6.0","private":true,"type":"module","scripts":{"build":"node tools/build.mjs","test":"node tools/check.mjs"},"dependencies":{"three":"0.180.0"},"devDependencies":{"esbuild":"0.28.2","playwright":"1.66.1","pngjs":"7.0.0"}}
+{"name":"banff-winter","version":"2.0.0","private":true,"type":"module","scripts":{"build":"node tools/build.mjs","test":"node tools/check.mjs"},"dependencies":{"three":"0.180.0"},"devDependencies":{"esbuild":"0.28.2","playwright":"1.66.1","pngjs":"7.0.0"}}

@@ -135,6 +135,7 @@ export function harvest(scene,shape,rail,u){
     }
   }
   function update(camera,t,wind,active,detail){
+    setBreeze(t,wind)
     const {x,y,z}=camera.position
     const distance=y-ground(x,z)
     tools.visible=active||blocks.some(b=>distanceToBlock(x,z,b)<320)
@@ -147,7 +148,6 @@ export function harvest(scene,shape,rail,u){
     group.visible=distance<71&&blocks.some(b=>distanceToBlock(x,z,b)<64)
     if(!group.visible)return
     plants??=layers(group,u)
-    setBreeze(t,wind)
     scatter(x,z,distance,detail)
   }
   function fly(elapsed,camera,aim){

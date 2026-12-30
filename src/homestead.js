@@ -1,0 +1,356 @@
+// One household across the two valleys. Only a deliberate sleep advances time.
+// Keep saves independent of cameras, scene graphs, browser clocks and DOM state.
+import {crops} from './acreage.js'
+
+export const rules={wage:8,petCost:1,bond:5,hearts:8,date:3,marry:6,wedding:24,kids:2}
+export const dogName='Pip'
+const terms={
+  kale:[0,1,4],savoy:[5,2,18],red:[6,2,20],lettuce:[2,1,7],
+  carrot:[3,2,14],leek:[4,2,16],beet:[4,2,17],chard:[3,1,9],
+  squash:[10,3,34],sunflower:[7,3,29],grain:[2,1,7],lavender:[8,3,31]
+}
+export const seeds=crops.map(([type,name])=>{
+  const [cost,days,price]=terms[type]
+  return {name,cost,days,price}
+})
+export const animals=[
+  {name:'Hen',baby:'Chick',days:1,cost:12,feed:1,product:'Eggs',price:5},
+  {name:'Sheep',baby:'Lamb',days:2,cost:28,feed:2,product:'Wool',price:10},
+  {name:'Cow',baby:'Calf',days:3,cost:45,feed:3,product:'Milk',price:15}
+]
+export const people=[
+  {name:'Asha',age:28,job:'Greenhouse grower',likes:3,valley:0},
+  {name:'Eli',age:31,job:'Baker',likes:10,valley:0},
+  {name:'June',age:34,job:'Shepherd',likes:4,valley:1},
+  {name:'Noah',age:27,job:'Beekeeper',likes:9,valley:1}
+]
+const stories=[
+  ['Come in from the cold. I grow lettuce under glass.',
+   'I label my seedlings with old ice pop sticks.',
+   'My gran taught me to save seed. I still use her tins.',
+   'There’s a seat by the stove if you’d like to stay.',
+   'I saved a packet of my best lettuce seed for you.',
+   'One day I’ll run a seed library for both valleys.',
+   'I finally built that library. Will you sign the first card?',
+   'Your name is still on the very first card.'],
+  ['I bake for the morning train. Do you grow wheat?',
+   'The whistle tells me when to take the rolls out.',
+   'My first loaf was so hard we used it as a doorstop.',
+   'Try this one. The crust should crackle as it cools.',
+   'You can take a little starter home if you like.',
+   'I miss the little night markets we had by the lake.',
+   'I booked a stall for next winter. Help me name it?',
+   'There’s always an extra bun on the rack for you.'],
+  ['I’m taking the flock uphill. The lambs love carrots.',
+   'That brown ewe answers to a whistle and very little else.',
+   'I can spin a skein of wool on the train ride home.',
+   'Feel that yarn. I dyed it with onion skins.',
+   'I’m knitting a scarf in all the colours of the railway.',
+   'My brother taught me the pattern before he moved away.',
+   'I finished it. Try it on before the next snowfall.',
+   'You always know which gate my flock will head for.'],
+  ['I keep bees by the orchard. Have you seen the sunflowers?',
+   'The hives sound like a distant train on a warm day.',
+   'I used to be scared of bees. It took me a whole summer.',
+   'Taste this honey. There’s a trace of apple blossom.',
+   'I’m pouring the last of the wax into little candles.',
+   'I want to light the whole footpath for the winter fair.',
+   'Come help me light the first candle at the orchard.',
+   'I kept one of those orchard candles for you.']
+]
+const outings=['the lake at dusk','the bakery after closing','the pasture lookout','the orchard trail']
+const children=['Wren','Finn']
+const starter=[9,8]
+const married=[
+  'I left you a flower from the greenhouse.',
+  'There’s a warm loaf on our windowsill.',
+  'Let’s watch the lambs together before supper.',
+  'I saved a jar of honey for our breakfast.'
+]
+export function childStage(kid){
+  return ['Baby','Toddler','Child','Teen'][Math.floor(kid.growth/2)]
+}
+
+export function createGame(){
+  return {
+    version:1,day:1,coins:30,worked:false,
+    farms:starter.map(crop=>({
+      beds:[null,null,null,{crop,growth:seeds[crop].days,watered:false}],
+      animals:animals.map(()=>null)
+    })),
+    stock:seeds.map(()=>0),pet:{fed:false,bond:0},
+    friends:people.map(()=>({hearts:0,talked:false,gifted:false})),
+    dating:-1,dateDay:0,spouse:-1,kids:[]
+  }
+}
+
+const index=(i,items)=>Number.isInteger(i)&&i>=0&&i<items.length
+
+// Reject malformed saves rather than merging untrusted properties into a game.
+// Reconstruct each field so imported arrays cannot alias live state.
+export function loadGame(input){
+  const valid=ok=>{if(!ok)throw Error('Invalid farm save. Choose a Banff farm save file.')}
+  let g=input
+  if(typeof input==='string'){
+    valid(input.length<=65536)
+    try{g=JSON.parse(input)}catch{valid(false)}
+  }
+  function shape(x,keys){
+    valid(x&&typeof x==='object'&&!Array.isArray(x))
+    const wanted=keys.split(' ')
+    valid(Object.keys(x).length===wanted.length&&wanted.every(k=>Object.hasOwn(x,k)))
+  }
+  function number(n,max,min=0){
+    valid(Number.isSafeInteger(n)&&n>=min&&n<=max)
+    return n
+  }
+  function flag(v){valid(typeof v==='boolean');return v}
+  function list(a,length,read){
+    valid(Array.isArray(a)&&a.length===length)
+    return Array.from({length},(_,i)=>read(a[i],i))
+  }
+  shape(g,'version day coins worked farms stock pet friends dating dateDay spouse kids')
+  valid(g.version===1)
+  const save=createGame()
+  const day=save.day=number(g.day,10000000,1)
+  save.worked=flag(g.worked)
+  // A new household inherits one mature gift bed in each valley.
+  const giftValue=starter.reduce((sum,crop)=>sum+seeds[crop].price,0)
+  // Bound stock and ripe beds together. Picking or selling cannot turn a
+  // previously accepted save into a file that fails to load on the next visit.
+  const plots=save.farms.length*save.farms[0].beds.length
+  const maximumIncome=plots*Math.max(...seeds.map(s=>s.price))+
+    save.farms.length*animals.reduce((sum,a)=>sum+a.price,0)+rules.wage+2
+  const limit=save.coins+giftValue+maximumIncome*(day-1)+(save.worked?rules.wage:0)
+  save.coins=number(g.coins,limit)
+  const ripe=seeds.map(()=>0)
+  let goods=0
+  save.farms=list(g.farms,2,(f,valley)=>{
+    shape(f,'beds animals')
+    const beds=list(f.beds,4,(b,i)=>{
+      if(b===null)return null
+      shape(b,'crop growth watered')
+      const crop=number(b.crop,seeds.length-1),days=seeds[crop].days
+      const growth=number(b.growth,days),watered=flag(b.watered)
+      valid(growth<day||(i===3&&crop===starter[valley]&&growth===days))
+      valid(growth<days||!watered)
+      if(growth===days)ripe[crop]++
+      return {crop,growth,watered}
+    })
+    const herd=list(f.animals,animals.length,(a,i)=>{
+      if(a===null)return null
+      shape(a,'growth fed ready')
+      const days=animals[i].days,growth=number(a.growth,Math.min(day-1,days))
+      const fed=flag(a.fed),ready=flag(a.ready)
+      valid(!ready||(!fed&&growth===days))
+      if(ready)goods+=animals[i].price
+      return {growth,fed,ready}
+    })
+    return {beds,animals:herd}
+  })
+  save.stock=list(g.stock,seeds.length,(n,i)=>{
+    number(n,plots*(day-1)+Number(starter.includes(i))-ripe[i])
+    ripe[i]+=n
+    return n
+  })
+  valid(ripe.reduce((a,b)=>a+b,0)<=plots*(day-1)+starter.length)
+  valid(save.coins+goods+ripe.reduce((sum,n,i)=>sum+n*seeds[i].price,0)<=limit)
+  shape(g.pet,'bond fed')
+  save.pet={bond:number(g.pet.bond,Math.min(day,rules.bond)),fed:flag(g.pet.fed)}
+  valid(!save.pet.fed||save.pet.bond>0)
+  save.friends=list(g.friends,people.length,f=>{
+    shape(f,'hearts talked gifted')
+    const talked=flag(f.talked),gifted=flag(f.gifted)
+    const hearts=number(f.hearts,Math.min(rules.hearts,2*(day-1)+talked+gifted))
+    valid((!talked||hearts>0)&&(!gifted||hearts>=2))
+    return {hearts,talked,gifted}
+  })
+  save.dating=number(g.dating,people.length-1,-1)
+  save.dateDay=number(g.dateDay,day)
+  save.spouse=number(g.spouse,people.length-1,-1)
+  if(save.dating>=0)valid(save.dateDay>0&&save.spouse<0&&save.friends[save.dating].hearts>=rules.date)
+  else valid(save.dateDay===0)
+  if(save.spouse>=0)valid(save.friends[save.spouse].hearts>=rules.marry)
+  valid(Array.isArray(g.kids)&&g.kids.length<=rules.kids)
+  if(g.kids.length)valid(save.spouse>=0&&save.friends[save.spouse].hearts===rules.hearts)
+  save.kids=list(g.kids,g.kids.length,(k,i)=>{
+    shape(k,'name growth cared')
+    valid(k.name===children[i])
+    return {name:children[i],growth:number(k.growth,Math.min(day-1,6)),cared:flag(k.cared)}
+  })
+  if(save.kids.length>1)valid(save.kids[0].growth>=2)
+  return save
+}
+
+// Use the same rules for button availability and actual transactions.
+export function status(g,valley,action,i=0,choice=0){
+  if(!index(valley,g.farms))return 'Choose a valley'
+  const f=g.farms[valley],cost=n=>g.coins<n?'Need '+(n-g.coins)+' more coin'+(n-g.coins===1?'':'s'):''
+  const b=index(i,f.beds)?f.beds[i]:undefined
+  const a=index(i,animals)?f.animals[i]:undefined
+  const friend=index(i,people)?g.friends[i]:null
+  switch(action){
+    case 'sleep':return g.day>=10000000?'Last day':''
+    case 'work':return g.worked?'Job done today':''
+    case 'pet':return g.pet.fed?'Fed today':cost(rules.petCost)
+    case 'plant':
+      if(b===undefined||!index(choice,seeds))return 'Choose a bed and seeds'
+      return b?'Bed occupied':cost(seeds[choice].cost)
+    case 'water':
+    case 'harvest':
+      if(!b)return 'Plant seeds first'
+      if(action==='water')return b.growth===seeds[b.crop].days?'Ready to harvest':b.watered?'Watered today':''
+      return b.growth===seeds[b.crop].days?'':b.watered?'Growing overnight':'Needs water'
+    case 'sell':return index(i,seeds)&&g.stock[i]?'':'No harvest in stock'
+    case 'buy':return a===undefined?'Choose an animal':a?'Already here':cost(animals[i].cost)
+    case 'feed':return !a?'Buy an animal first':a.ready?'Sell produce first':a.fed?'Fed today':cost(animals[i].feed)
+    case 'collect':return a?.ready?'':a?.fed?'Check tomorrow':a?'Needs feed':'Buy an animal first'
+    case 'talk':
+    case 'gift':
+    case 'date':
+    case 'part':
+    case 'marry':{
+      if(!friend)return 'Choose a neighbour'
+      const fav=people[i].likes
+      if(action==='talk')return friend.talked?'Talked today':''
+      if(action==='gift')return friend.gifted?'Gift given today':!friend.hearts?'Say hello first':
+        friend.hearts>=rules.hearts?'Full hearts':!g.stock[fav]?'Bring '+seeds[fav].name:''
+      if(g.spouse!==-1)return 'Already married'
+      if(action==='part')return i===g.dating?'':'Not dating'
+      if(action==='date')return g.dating!==-1?'Already dating':friend.hearts<rules.date?'Need '+rules.date+' hearts':''
+      return g.dating!==i?'Date first':g.dateDay===g.day?'Ask tomorrow':
+        friend.hearts<rules.marry?'Need '+rules.marry+' hearts':cost(rules.wedding)
+    }
+    case 'child':return g.spouse<0?'Marry first':g.kids.length>=rules.kids?'Family complete':
+      g.friends[g.spouse].hearts<rules.hearts?'Need '+rules.hearts+' hearts':
+      g.kids.length&&g.kids[0].growth<2?'Raise a toddler first':''
+    case 'care':return !index(i,g.kids)?'Choose a child':g.kids[i].cared?'Cared for today':''
+    default:return 'Unknown action'
+  }
+}
+
+function sleep(g){
+  let harvest=0,products=0
+  for(const farm of g.farms){
+    for(const b of farm.beds)if(b?.watered){
+      b.watered=false
+      if(++b.growth===seeds[b.crop].days)harvest++
+    }
+    farm.animals.forEach((a,i)=>{
+      if(!a?.fed)return
+      a.fed=false
+      a.growth=Math.min(animals[i].days,a.growth+1)
+      if(a.growth===animals[i].days){a.ready=true;products++}
+    })
+  }
+  const changes=[]
+  if(harvest)changes.push(harvest+(harvest===1?' bed ripe':' beds ripe'))
+  if(products)changes.push(products+(products===1?' product ready':' products ready'))
+  if(g.pet.fed&&g.pet.bond>=3){
+    g.coins+=2
+    changes.push(dogName+' herded sheep for 2 coins')
+  }
+  g.pet.fed=false
+  for(const friend of g.friends)friend.talked=friend.gifted=false
+  for(const k of g.kids)if(k.cared){
+    k.cared=false
+    if(k.growth<6&&++k.growth%2===0)changes.push(k.name+' · '+childStage(k))
+  }
+  g.day++
+  g.worked=false
+  return 'Day '+g.day+(changes.length?' · '+changes.join(' · '):' · A fresh morning')
+}
+
+export function act(g,valley,action,i=0,choice=0){
+  const reason=status(g,valley,action,i,choice)
+  if(reason)return {ok:false,message:reason}
+  const farm=g.farms[valley]
+  let message
+  switch(action){
+    case 'sleep':message=sleep(g);break
+    case 'work':
+      g.worked=true;g.coins+=rules.wage
+      message=(valley?'Loaded the freight wagon':'Stacked firewood by the lake')+' · +'+rules.wage+' coins'
+      break
+    case 'plant':
+      g.coins-=seeds[choice].cost
+      farm.beds[i]={crop:choice,growth:0,watered:false}
+      message=seeds[choice].name+' sown. Water this bed to grow.'
+      break
+    case 'water':
+      farm.beds[i].watered=true;message='Watered. Choose Next day to grow your crop.'
+      break
+    case 'harvest':{
+      const {crop}=farm.beds[i]
+      g.stock[crop]++
+      farm.beds[i]=null
+      message=seeds[crop].name+' added to your basket.'
+      break
+    }
+    case 'sell':
+      g.coins+=g.stock[i]*seeds[i].price
+      message='Sold '+seeds[i].name+' · +'+g.stock[i]*seeds[i].price+' coins'
+      g.stock[i]=0
+      break
+    case 'buy':
+      g.coins-=animals[i].cost
+      farm.animals[i]={growth:0,fed:false,ready:false}
+      message=animals[i].baby+' joined the farm. Feed daily.'
+      break
+    case 'feed':
+      g.coins-=animals[i].feed
+      farm.animals[i].fed=true
+      message='Fed your '+(farm.animals[i].growth<animals[i].days?animals[i].baby:animals[i].name).toLowerCase()+'. Check tomorrow.'
+      break
+    case 'collect':
+      farm.animals[i].ready=false
+      g.coins+=animals[i].price
+      message=animals[i].product+' sold · +'+animals[i].price+' coins'
+      break
+    case 'pet':
+      g.coins-=rules.petCost
+      g.pet.bond=Math.min(rules.bond,g.pet.bond+1)
+      g.pet.fed=true
+      message=dogName+(g.pet.bond>=3?' will help round up sheep tonight.':' nudges your hand for a scratch.')
+      break
+    case 'talk':{
+      const f=g.friends[i],level=f.hearts
+      f.talked=true
+      f.hearts=Math.min(rules.hearts,level+1)
+      const line=g.spouse===i&&g.day%2===0?married[i]:
+        level===rules.hearts?stories[i][3+g.day%5]:stories[i][level]
+      message=people[i].name+' · “'+line+'”'
+      break
+    }
+    case 'gift':
+      g.stock[people[i].likes]--
+      g.friends[i].gifted=true;g.friends[i].hearts++
+      message=people[i].name+' · “You remembered my favourite. Thank you!”'
+      break
+    case 'date':
+      g.dating=i;g.dateDay=g.day
+      message=people[i].name+' · “Yes! Let’s walk to '+outings[i]+' together.”'
+      break
+    case 'part':
+      g.dating=-1;g.dateDay=0
+      message=people[i].name+' · “Let’s stay friends.”'
+      break
+    case 'marry':
+      g.coins-=rules.wedding;g.spouse=i;g.dating=-1;g.dateDay=0
+      message=people[i].name+' · “Yes, I’ll marry you!” You exchange vows beside the lake.'
+      break
+    case 'child':{
+      const name=children[g.kids.length]
+      g.kids.push({name,growth:0,cared:false})
+      message=people[g.spouse].name+' and you welcomed '+name+' into your family.'
+      break
+    }
+    case 'care':{
+      const kid=g.kids[i]
+      kid.cared=true
+      message=['You sing a lullaby to ','You read a picture book to ','You plant a seedling with ','You mend the fence with '][Math.floor(kid.growth/2)]+kid.name+'.'
+      break
+    }
+  }
+  return {ok:true,message}
+}

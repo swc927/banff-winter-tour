@@ -1,10 +1,26 @@
-# Banff · Winter in the Rockies
+# Banff Winter · A farm of your own
 
-This offline Three.js viewer follows two routes through an imagined Canadian winter. Fly back over Two Jack Lake or ride beside a red freight train in the Bow Valley. From either route, choose one of three farm visits or fly freely across the landscape. Walk between rows of 12 crops across 103 fields, visit six farms and watch 46 animals.
+[Play Homestead](https://github.com/swc927/banff-winter-tour/releases/download/v2.0.0/Banff-Homestead.html) · [Start in the fields](https://github.com/swc927/banff-winter-tour/releases/download/v2.0.0/Banff-Fields.html) · [Start over the lake](https://github.com/swc927/banff-winter-tour/releases/download/v2.0.0/Banff-Winter.html)
 
-[Download the field tour](https://github.com/swc927/banff-winter-tour/releases/download/v1.6.0/Banff-Fields.html) · [Download the lake tour](https://github.com/swc927/banff-winter-tour/releases/download/v1.6.0/Banff-Winter.html)
+Download **one** HTML file and open it in Chrome. All three contain the same offline game, the flight over Two Jack Lake and the train through the Bow Valley. If you start on a tour, choose **My farm** or press **M**. Use the valley switch in the upper left to visit your second farm in the same save.
 
-Each download contains both valleys. Open one file locally in Chrome. To see the new plant details in version 1.6, start with the field tour and choose **Walk rows** → **Close-up**.
+![A lakeside market with four planted beds, a hen, a sheep, a cow and Pip](docs/homestead.jpg)
+
+*Day 21 of a demonstration game. A new household starts with 30 coins and one ripe bed at each farm.*
+
+## Your first harvest
+
+1. In **Garden**, open **Bed 4** and choose **Harvest**. Sell it in **Market** or keep it for a gift. For a first planting, choose **Bed 1** → **Kale** → **Plant Kale** → **Water bed**.
+2. Tend both farms before choosing **Next day**. Kale takes one watered day and sells for four coins. Other seeds take up to three watered days. The clock only moves when you choose. Jobs in **Market** pay eight coins once per day across the two farms.
+3. In **Animals**, buy a chick, lamb or calf. Feed it each day to raise it, then sell eggs, wool or milk from its pen. Feed your dog Pip for one coin. Once you reach three hearts, Pip earns two coins on days you feed him.
+4. Meet four adult neighbours under **Friends**. Talk and bring a favourite crop. Ask for a date at three hearts. At six hearts, propose on a later day with 24 coins. At eight hearts, choose **Family** → **Welcome a child**. Two days of care advance each stage from baby through teenager. Once the first child is a toddler you can welcome a second.
+5. Choose **Walk** and use WASD or the joystick. Drag to turn, switch perspective with V and use E or the nearby action button at a bed, pen, person, dog, family bench or market. **Manage** returns to your farm panel. **Tours** takes you back to the surrounding landscape.
+
+Coins are game currency. The browser saves progress locally after each action where storage is available. Use the disk button → **Export save** before moving the HTML, clearing browser data or changing devices. Open the other copy, choose **Import save**, then confirm replacement. If you see a temporary-save warning, export before closing. There is no server or account.
+
+## A closer look
+
+From **Tours**, choose **Fields** → a crop → **Close-up**. Drag to orbit a leaf and use the wheel to zoom. Press **G** to compare still air, breeze and gusts. Try the sunset button to see light through the edges of a cabbage or along the veins of a sunflower.
 
 ![A sunflower seen from the aisle, surrounded by other flower heads with the Rockies behind them](docs/sunflower.jpg)
 
@@ -12,14 +28,14 @@ Each download contains both valleys. Open one file locally in Chrome. To see the
 
 ## Run locally
 
-Open `Banff-Fields.html` for the farmland or `Banff-Winter.html` for the lake in a current browser with WebGL 2, graphics acceleration and gzip decompression support. Chrome is the tested browser. To create the same viewer from this repository, install a current Node.js LTS version, then run these commands from the project directory.
+Use a current browser with WebGL 2, graphics acceleration and gzip decompression support. Chrome is the tested browser. To create the same viewer from this repository, install a current Node.js LTS version, then run these commands from the project directory.
 
 ```sh
 npm ci
 npm run build
 ```
 
-Open `dist/Banff-Fields.html` or `dist/Banff.html`. Each file contains both valleys and all controls. The viewer unpacks prepared models and starts the graphics work while background tasks build the terrain and place the trees. The first frame can still take time on a busy computer. A still of the destination and a progress message stay visible during setup. Once the first scene is visible, the viewer starts preparing the other valley. Subsequent switches reuse each scene. Move the pointer or tap to reveal the controls.
+Open `dist/Banff-Homestead.html`, `dist/Banff-Fields.html` or `dist/Banff.html`. Each file contains both valleys and all controls. The viewer unpacks prepared models and starts the graphics work while background tasks build the terrain and place the trees. The first frame can still take time on a busy computer. A still of the destination and a progress message stay visible during setup. Once the first scene is visible, the viewer starts preparing the other valley. Subsequent switches reuse each scene. Move the pointer or tap to reveal the controls.
 
 ## Explore the fields
 
@@ -34,7 +50,7 @@ Open `dist/Banff-Fields.html` or `dist/Banff.html`. Each file contains both vall
 | Train | 60 | 35.26 ha | 4,681 |
 | Total | 103 | 60.06 ha | 8,052 |
 
-The areas measure the flat map footprint of the planted beds, excluding access lanes. Totals use unrounded square metres. This imagined harvest mixes mature crops with early snow in the mountains. Crops and tractors are scenery. You can walk between the plants, but you cannot harvest them or drive the tractors.
+The areas measure the flat map footprint of the planted beds, excluding access lanes. Totals use unrounded square metres. This imagined harvest mixes mature crops with early snow in the mountains. The 103 field blocks and tour greenhouses are for exploration. Plant and harvest in the four personal beds per valley under **My farm**. Tractors are scenery.
 
 ## Visit the farmyards
 
@@ -60,6 +76,7 @@ Each kitchen garden has 106 plants. The two valleys together have 212 plants in 
 
 | Action | Control |
 | --- | --- |
+| Open My farm from a tour | My farm or M |
 | Choose Lake or Train | Use the buttons or press 1 or 2 |
 | Enter or leave the field flyover | Fields or 8 |
 | Walk the selected aisle or return to the flyover | Walk rows, Flyover or K |
@@ -91,6 +108,10 @@ The large landforms use real elevation samples. The route, rail equipment, farms
 ## Verify and export
 
 ```sh
+node tools/check-homestead.mjs
+node tools/check-smallholding.mjs
+node tools/check-game.mjs
+node tools/check-breeze.mjs
 node tools/check-motion.mjs
 node tools/check-fields.mjs
 node tools/check-pack.mjs
@@ -111,4 +132,4 @@ node tools/check-film.mjs
 
 The motion and geometry checks run in Node. The browser checks and film export use an installed copy of Chrome through Playwright. The timing script logs milliseconds to the first full frame and two subsequent animation frames, then saves a screenshot of each scene. Run `node tools/compare.mjs dist/Banff.html path/to/previous.html 5` for five pairs of fresh visits in one browser. The script alternates which version goes first. It writes screenshots and times under `test-output/timing/`. On an Apple silicon Mac, the test scripts launch native Chrome even if Node runs through Rosetta. This setting only applies to the test process.
 
-The film export needs H.264 WebCodecs in Chrome and FFmpeg on the command line. It renders 36 shots at 24 fps into `dist/Banff.mp4` with a locally synthesised stereo wind track. The default running time is 144 seconds. The browser, video and test outputs are generated locally and excluded from Git. Everything needed for a normal build after `npm ci` is included.
+The film export needs H.264 WebCodecs in Chrome and FFmpeg on the command line. It renders 42 shots at 24 fps into `dist/Banff.mp4` with a locally synthesised stereo wind track. The default running time is 168 seconds. The browser, video and test outputs are generated locally and excluded from Git. Everything needed for a normal build after `npm ci` is included.

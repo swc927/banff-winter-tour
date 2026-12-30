@@ -26,7 +26,7 @@ async function measure(file,id){
       new MutationObserver(()=>{
         const ready=performance.now()-start
         requestAnimationFrame(()=>requestAnimationFrame(()=>{
-          timing.push({name:document.body.dataset.ready,ready:Math.round(ready),
+          timing.push({name:document.body.dataset.ready,fields:document.body.dataset.fields,ready:Math.round(ready),
             presented:Math.round(performance.now()-start)})
         }))
       }).observe(document.body,{attributes:true,attributeFilter:['data-ready']})
@@ -63,7 +63,8 @@ try{
     return a.length%2?a[m]:(a[m-1]+a[m])/2
   }
   for(const [key,list] of Object.entries(runs))if(list.length){
-    console.log(key,'median ms for Lake, Train, Lake return, Train return',
+    const title=list[0][0].fields==='air'?'Fields':'Lake'
+    console.log(key,'median ms for '+title+', Train, Lake return, Train return',
       [0,1,2,3].map(i=>median(list.map(s=>s[i].ready))))
   }
 }finally{await browser.close()}
