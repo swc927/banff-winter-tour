@@ -1,5 +1,11 @@
 # Banff Winter · Winter trees
 
+**[Play Banff Winter on siuwengchun.com](https://siuwengchun.com/#play/banff)** · [Open the game in its own tab](https://siuwengchun.com/wp-content/mu-plugins/swc-directory/Banff-Farmland.html)
+
+Start in the sunflower field at Two Jack Lake. Choose **Map → Go to railway → Frost Orchard** to visit the apple trees, or **Tours → Train** to follow the train through the forest. Use a browser with WebGL 2 and allow about 39.5 MB for the first visit.
+
+## Download for offline play
+
 [Start on foot](https://github.com/swc927/banff-winter-tour/releases/download/v2.4.0/Banff-Farmland.html) · [Play Homestead](https://github.com/swc927/banff-winter-tour/releases/download/v2.4.0/Banff-Homestead.html) · [Fly over the fields](https://github.com/swc927/banff-winter-tour/releases/download/v2.4.0/Banff-Fields.html) · [Start over the lake](https://github.com/swc927/banff-winter-tour/releases/download/v2.4.0/Banff-Winter.html)
 
 Download **one** HTML file and open it in Chrome. Every edition contains both valleys and the same offline game. **Banff-Farmland** starts you on foot beside the sunflowers. From Homestead choose **Fields**. On a tour choose **Walk rows** or **Walk**, then **Tend** or E.
@@ -8,7 +14,7 @@ Download **one** HTML file and open it in Chrome. Every edition contains both va
 
 ## See the trees
 
-In **Banff-Farmland**, look right from the sunflower aisle to see the field windbreak. Open **Map → Go to railway → Frost Orchard** and walk up to an apple tree. Look for the short twigs carrying each apple and the snow caught on top of the forks. Choose **Tours → Train** to follow the line through the forest.
+Look right from the sunflower aisle to see the field windbreak. At Frost Orchard, walk up to an apple tree and look for the short twigs carrying each apple and the snow caught on top of the forks.
 
 ![Fruit spurs and snow in the orchard beside the red barn](docs/frost-orchard.jpg)
 
